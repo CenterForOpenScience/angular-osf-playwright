@@ -45,7 +45,7 @@ function pageOf(request: Request): Page | null {
  * a tab the app opens (the moderator's view of a preprint) is tracked from its first
  * request, before the test gets hold of it.
  */
-function trackApiTraffic(page: Page): void {
+export function trackApiTraffic(page: Page): void {
   const context = page.context();
   if (trackedContexts.has(context)) return;
   trackedContexts.add(context);
@@ -73,7 +73,7 @@ function trackApiTraffic(page: Page): void {
  * and subjects). A click landing on a button as it's replaced does nothing - seen on
  * Firefox, where Edit didn't open the edit page and Submit didn't submit.
  */
-async function waitForApiIdle(page: Page, quietMs = 500): Promise<void> {
+export async function waitForApiIdle(page: Page, quietMs = 500): Promise<void> {
   if (!trackedContexts.has(page.context())) return;
   const traffic = trafficOf(page);
   await expect

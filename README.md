@@ -75,6 +75,82 @@ npx playwright test --grep @smoke
 inside a `beforeEach`, so those tests show as *skipped* (not absent) when run
 against `TEST_ENV=prod`.
 
+## Accessibility tests
+
+`tests/accessibility.spec.ts` runs automated accessibility scans with
+[`@axe-core/playwright`](https://www.npmjs.com/package/@axe-core/playwright), the free,
+open-source build of axe-core. axe-core is the engine behind Deque's **axe DevTools**
+browser extension, so these scans report the same rule violations as the extension's
+free "Full page scan". The scan setup lives in `src/utils/accessibility.ts`.
+
+```bash
+npm run test:a11y                                   # Chromium, env from TEST_ENV / .env
+TEST_ENV=test npm run test:a11y
+npx playwright test --project=accessibility -g "dashboard"
+```
+
+The scans run in their own Playwright project, `accessibility` (Chromium). The
+`chromium`/`firefox`/`edge`/`webkit` projects ignore `accessibility.spec.ts`, so the
+weekly and nightly regression workflows (which run `--project=<browser>`) don't
+include them yet. A plain `npx playwright test` with no `--project` runs every
+project, including this one.
+
+### How the checks work
+
+- **Standard:** WCAG 2.2 level AA. That includes every WCAG 2.0 and 2.1 A/AA rule (axe tags
+  `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`). axe's `best-practice`
+  rules are not part of WCAG and aren't checked.
+- **Pass/fail:** a test fails only on **critical** or **serious** violations.
+  **Moderate** and **minor** violations don't fail the test. They are listed in the
+  test's `a11y (non-blocking)` annotation in the HTML report.
+- **Report:** every test attaches the full axe output (`axe-results.json`). When
+  anything is found, it also attaches `axe-violations.txt`, which lists each rule, its
+  impact, a Deque help link and the selectors of the offending elements. A failing
+  test's error message has the same list.
+- **Timing:** each test opens the page through its page object, waits for the page's
+  identity element and for its OSF API requests to settle, then scans the whole page.
+  Scanning on first paint would check a half-empty Angular page.
+- **Browser:** Chromium only. axe checks the DOM, ARIA and computed styles, which
+  don't differ meaningfully between engines.
+- **Third-party content** (cookie banner, embedded widgets) is currently scanned
+  along with the rest of the page. `ScanOptions.exclude` can leave it out later.
+
+### Pages covered
+
+| Logged out | Logged in (`mustBeLoggedIn`, USER_ONE) |
+|------------|-----------------------------------------|
+| Home (`/`) | Dashboard (`/dashboard`) |
+| Login (CAS, `accounts.*.osf.io/login`) | My Projects (`/my-projects`) |
+| Sign up (`/register`) | My Registrations (`/my-registrations`) |
+| Forgot password (`/forgotpassword`) | My Preprints (`/my-preprints`) |
+| Search (`/search`) | Settings: Profile (`/settings/profile`) |
+| Preprints landing (`/preprints/discover`) | Settings: Account (`/settings/account`) |
+| Registries landing (`/registries/discover`) | Settings: Notifications (`/settings/notifications`) |
+| Institutions (`/institutions`) | Settings: Developer apps (`/settings/developer-apps`) |
+| Meetings (`/meetings`) | Settings: Personal access tokens (`/settings/tokens`) |
+
+### What these tests catch, and what they don't
+
+They catch issues that can be detected from the rendered markup, for example:
+- insufficient color contrast;
+- missing accessible names on buttons, links, images and form fields;
+- invalid or misused ARIA roles and attributes;
+- nested interactive controls;
+- broken list or table structure;
+- duplicate IDs that are referenced by ARIA;
+- a missing page language or title.
+
+They **don't** cover (automated tools find roughly 30-50% of WCAG issues):
+- keyboard-only navigation and focus order;
+- whether focus is visible and trapped correctly in dialogs;
+- screen-reader announcements;
+- whether alt text and labels are actually *meaningful*;
+- content behind interactions (open dialogs, expanded menus, validation errors), since only the page's initial loaded state is scanned;
+- pages that need test data (project, registration and preprint detail pages, collections).
+
+These still need manual testing, for example with the axe DevTools extension's guided
+tests, a keyboard and a screen reader.
+
 ## Project layout
 
 ```
@@ -100,6 +176,7 @@ src/
   utils/
     index.ts           # port of the utils.py helpers the above depend on
     searchCards.ts     # search-result card validators shared by profile/institutions specs
+    accessibility.ts   # axe-core scan helpers (WCAG 2.2 AA, fail on critical/serious)
 tests/
   login.spec.ts         # port of tests/test_login.py
   user.spec.ts          # port of tests/test_user.py
@@ -115,6 +192,7 @@ tests/
   myRegistrations.spec.ts # port of tests/test_my_registrations.py
   collections.spec.ts   # port of tests/test_collections.py
   signUp.spec.ts        # port of tests/test_sign_up_user.py
+  accessibility.spec.ts # axe-core accessibility scans of the main pages (Chromium only)
 ```
 
 ## Migration status

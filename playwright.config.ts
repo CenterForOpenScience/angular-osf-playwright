@@ -2,6 +2,9 @@ import { defineConfig, devices, type ReporterDescription } from '@playwright/tes
 
 import * as settings from './config/settings';
 
+/** Runs only in the `accessibility` project below - see README's "Accessibility tests". */
+const ACCESSIBILITY_SPEC = '**/accessibility.spec.ts';
+
 /**
  * Environment (test/test2/test3/test4/uat1/prod) is selected via the
  * TEST_ENV env var and resolved in config/settings.ts. Browser is selected via the
@@ -57,22 +60,33 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: ACCESSIBILITY_SPEC,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
+      testIgnore: ACCESSIBILITY_SPEC,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'edge',
+      testIgnore: ACCESSIBILITY_SPEC,
       use: { ...devices['Desktop Edge'], channel: 'msedge' },
     },
     {
       // Playwright's WebKit engine - the closest thing to Safari available
       // cross-platform (real Safari automation only runs on macOS).
       name: 'webkit',
+      testIgnore: ACCESSIBILITY_SPEC,
       use: { ...devices['Desktop Safari'] },
     },
-
+    {
+      // axe-core accessibility scans, on Chromium. Its own project, so that the
+      // regression workflows (which run `--project=<browser>`) leave them out - run with
+      // `npm run test:a11y` / `--project=accessibility`.
+      name: 'accessibility',
+      testMatch: ACCESSIBILITY_SPEC,
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });
