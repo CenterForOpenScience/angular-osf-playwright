@@ -1,8 +1,13 @@
 name: Production Smoke Tests
 
 on:
-  # schedule:
-  #   - cron: '0 9 * * *'
+  # Runs on December 1 at 11:00 PM US Eastern time. GitHub's cron is UTC-only, and New
+  # York is on EST (UTC-5) in December, so that's 04:00 UTC on December 2. No DST guard
+  # is needed since December is always EST. Note that this cron repeats every year on the
+  # same date until it's removed. Schedules only run from the default branch, and GitHub
+  # may start them late.
+  schedule:
+    - cron: '0 4 2 12 *'
 
   workflow_dispatch:
     inputs:
@@ -16,10 +21,19 @@ on:
           - chromium
           - firefox
           - edge
+      send_email:
+        description: 'Email the results to REPORT_RECIPIENTS (scheduled runs always do)'
+        required: false
+        default: false
+        type: boolean
 
 env:
   HEADLESS: 'true'
   TEST_ENV: prod
+  # Comma-separated recipients of the results email. Same list as the weekly regression
+  # workflow (new_weekly_regression_tests.yml) - keep the two in sync.
+  REPORT_RECIPIENTS: otsegelnyk@exoft.net, osmand@cos.io, bgeiger@cos.io, matt@cos.io, ykopka@exoft.net
+  SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
   NEW_USER_EMAIL: ${{ secrets.NEW_USER_EMAIL }}
   USER_ONE: ${{ secrets.USER_ONE }}
   USER_ONE_PASSWORD: ${{ secrets.USER_ONE_PASSWORD }}
@@ -66,17 +80,20 @@ env:
 
 jobs:
   # This job sets the browser(s) that will be used in the smoke_test job below.
-  # When run from the scheduler all the available browsers will be used, and when
-  # run manually from the Actions tab the user can select which browser to use.
+  # When run from the scheduler only Chromium is used, and when run manually from
+  # the Actions tab the user can select which browser to use (including All).
   set_matrix:
     name: Set Matrix of Browser Values
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.set_matrix.outputs.matrix }}
+      send_email: ${{ github.event_name == 'schedule' || github.event.inputs.send_email == 'true' }}
     steps:
       - id: set_matrix
         run: |
-          if [ "${{ github.event.inputs.browser || 'All' }}" = "All" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo 'matrix=["chromium"]' >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.inputs.browser }}" = "All" ]; then
             echo 'matrix=["chromium","firefox","edge"]' >> "$GITHUB_OUTPUT"
           else
             echo "matrix=[\"${{ github.event.inputs.browser }}\"]" >> "$GITHUB_OUTPUT"
@@ -124,9 +141,13 @@ jobs:
           echo "part1=$(echo "$files" | head -n "$half" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
           echo "part2=$(echo "$files" | tail -n +"$((half + 1))" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
 
+      # BLOB_REPORT_NAME turns on the blob reporter (see playwright.config.ts) so the
+      # merge_reports job can combine every browser/part into one report for the email.
       - name: Run smoke tests part one
         id: part1
         continue-on-error: true
+        env:
+          BLOB_REPORT_NAME: ${{ matrix.browser }}-part1
         run: |
           echo "Part one files: ${{ steps.split.outputs.part1 }}"
           npx playwright test ${{ steps.split.outputs.part1 }} --project=${{ matrix.browser }} --grep @smoke --retries=1
@@ -139,11 +160,14 @@ jobs:
           mkdir -p results/part1
           [ -d test-results ] && mv test-results results/part1/test-results || true
           [ -d playwright-report ] && mv playwright-report results/part1/playwright-report || true
+          [ -d blob-report ] && mv blob-report results/part1/blob-report || true
 
       - name: Run smoke tests part two
         id: part2
         if: always()
         continue-on-error: true
+        env:
+          BLOB_REPORT_NAME: ${{ matrix.browser }}-part2
         run: |
           echo "Part two files: ${{ steps.split.outputs.part2 }}"
           npx playwright test ${{ steps.split.outputs.part2 }} --project=${{ matrix.browser }} --grep @smoke --retries=1
@@ -154,6 +178,15 @@ jobs:
           mkdir -p results/part2
           [ -d test-results ] && mv test-results results/part2/test-results || true
           [ -d playwright-report ] && mv playwright-report results/part2/playwright-report || true
+          [ -d blob-report ] && mv blob-report results/part2/blob-report || true
+
+      - name: Upload blob reports for merging
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.browser }}
+          path: results/*/blob-report/
+          retention-days: 1
 
       - name: Write failed tests summary
         if: always()
@@ -203,3 +236,133 @@ jobs:
             echo "One or more smoke test suites failed"
             exit 1
           fi
+
+  # Combines every browser's part one/part two blob reports into one HTML report and
+  # one JSON report (merge.config.ts) for the results email. Runs even when the smoke
+  # tests fail, and warns if a blob report is missing.
+  merge_reports:
+    name: Merge Playwright Reports
+    needs: [set_matrix, smoke_test]
+    if: always() && needs.set_matrix.result == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      expected: ${{ steps.check.outputs.expected }}
+      found: ${{ steps.check.outputs.found }}
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: downloaded-blob-reports
+          merge-multiple: true
+
+      # merge-reports reads one flat folder, so collect the zips from each part's folder.
+      - name: Check all blob reports arrived
+        id: check
+        run: |
+          mkdir -p downloaded-blob-reports all-blob-reports
+          find downloaded-blob-reports -name '*.zip' -exec mv {} all-blob-reports/ \;
+          browsers=$(echo '${{ needs.set_matrix.outputs.matrix }}' | jq length)
+          expected=$((browsers * 2))
+          found=$(find all-blob-reports -name '*.zip' | wc -l)
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+          echo "expected=$expected" >> "$GITHUB_OUTPUT"
+          if [ "$found" -lt "$expected" ]; then
+            echo "::warning::Only $found of $expected blob reports found - the merged report is missing tests."
+            echo "> ⚠️ **Merged report is incomplete:** only $found of $expected test runs uploaded a blob report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Merge into HTML and JSON reports
+        if: steps.check.outputs.found != '0'
+        run: npx playwright merge-reports --config merge.config.ts ./all-blob-reports
+
+      - name: Upload merged JSON results
+        if: steps.check.outputs.found != '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: merged-results
+          path: merged-results/
+          retention-days: 7
+
+      - name: Upload merged HTML report
+        if: steps.check.outputs.found != '0'
+        id: upload_merged
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-merged
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Add merged report link to summary
+        if: steps.check.outputs.found != '0'
+        run: |
+          {
+            echo "### 📊 Merged report (all browsers)"
+            echo "- [Playwright HTML report](${{ steps.upload_merged.outputs.artifact-url }}) - unzip, then run: npx playwright show-report <folder>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Emails the results after every scheduled run (and manual runs with send_email
+  # checked), whatever the outcome. Uses the same SMTP secrets as the weekly regression
+  # workflow: SMTP_SERVER, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, optional SMTP_FROM.
+  email_results:
+    name: Email Test Results
+    needs: [set_matrix, smoke_test, merge_reports]
+    if: always() && needs.set_matrix.outputs.send_email == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Download merged JSON results
+        continue-on-error: true # missing when no test run uploaded a blob report
+        uses: actions/download-artifact@v4
+        with:
+          name: merged-results
+          path: merged-results
+
+      - name: Build email
+        id: email
+        env:
+          SUITE_NAME: Production Smoke
+          SERVICE: Smoke (@smoke)
+          BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ', ') }}
+          REGRESSION_RESULT: ${{ needs.smoke_test.result }}
+          EXPECTED_SHARDS: ${{ needs.merge_reports.outputs.expected }}
+          FOUND_SHARDS: ${{ needs.merge_reports.outputs.found }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/write-email-summary.js merged-results/results.json > email-body.html
+
+      - name: Send email
+        if: env.SMTP_SERVER != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_SERVER }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          secure: ${{ secrets.SMTP_PORT == '465' }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          from: OSF Playwright Tests <${{ secrets.SMTP_FROM || secrets.SMTP_USERNAME }}>
+          to: ${{ env.REPORT_RECIPIENTS }}
+          subject: ${{ steps.email.outputs.subject }}
+          html_body: file://email-body.html
+
+      - name: Warn when email isn't configured
+        if: env.SMTP_SERVER == ''
+        run: echo "::warning::SMTP_SERVER secret is not set - the results email was not sent."
