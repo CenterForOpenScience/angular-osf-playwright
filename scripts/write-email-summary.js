@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Builds the HTML body of the weekly regression results email from the merged
+// Builds the HTML body of a test results email (weekly regression, prod smoke) from the merged
 // Playwright JSON report (see merge.config.ts), and writes the email subject to
 // $GITHUB_OUTPUT as `subject` when that variable is set.
 //
 
 // Usage: node scripts/write-email-summary.js <merged-results.json> > body.html
-// Env: TEST_ENV, SERVICE, BROWSERS, RUN_URL, REGRESSION_RESULT (the regression_test
-// job's result), EXPECTED_SHARDS / FOUND_SHARDS (optional, from merge_reports).
+// Env: SUITE_NAME (email title, default "Weekly Regression"), TEST_ENV, SERVICE, BROWSERS,
+// RUN_URL, REGRESSION_RESULT (the test job's result), EXPECTED_SHARDS / FOUND_SHARDS
+// (optional, from merge_reports).
 const fs = require('fs');
 
 const reportPath = process.argv[2] || 'merged-results/results.json';
@@ -61,7 +62,7 @@ function collectFailures(suite, titlePath, rows) {
 let report = null;
 let reportProblem = '';
 if (!fs.existsSync(reportPath)) {
-  reportProblem = 'No merged test report was produced - every shard may have failed before reporting.';
+  reportProblem = 'No merged test report was produced - every test job may have failed before reporting.';
 } else {
   try {
     report = JSON.parse(fs.readFileSync(reportPath, 'utf-8'));
@@ -92,6 +93,7 @@ else if (failed > 0 || jobResult === 'failure') verdict = 'FAILED';
 else if (incomplete || jobResult === 'cancelled') verdict = 'INCOMPLETE';
 else verdict = 'PASSED';
 
+const suiteName = env('SUITE_NAME', 'Weekly Regression');
 const testEnv = env('TEST_ENV', 'unknown');
 const today = new Date().toLocaleDateString('en-US', {
   timeZone: 'America/New_York',
@@ -99,7 +101,7 @@ const today = new Date().toLocaleDateString('en-US', {
   month: 'short',
   day: 'numeric',
 });
-const subject = `[OSF Playwright] Weekly Regression ${verdict} on ${testEnv} - ${today}${
+const subject = `[OSF Playwright] ${suiteName} ${verdict} on ${testEnv} - ${today}${
   report ? ` (${passed} passed, ${failed} failed, ${flaky} flaky)` : ''
 }`;
 
@@ -114,14 +116,14 @@ const cell = 'style="padding:4px 8px;border:1px solid #d0d7de;vertical-align:top
 const out = [];
 out.push('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2328">');
 out.push(
-  `<h2 style="margin:0 0 12px">Weekly Regression Tests: <span style="color:${verdictColor}">${verdict}</span></h2>`,
+  `<h2 style="margin:0 0 12px">${escapeHtml(suiteName)} Tests: <span style="color:${verdictColor}">${verdict}</span></h2>`,
 );
 out.push('<table style="border-collapse:collapse;margin-bottom:12px">');
 const info = [
   ['Environment', testEnv],
   ['Service', env('SERVICE', 'All')],
   ['Browsers', env('BROWSERS', '')],
-  ['Regression job result', jobResult],
+  ['Test job result', jobResult],
 ];
 if (report) {
   info.push(
@@ -129,10 +131,10 @@ if (report) {
     ['Failed', failed],
     ['Flaky (passed on retry)', flaky],
     ['Skipped', skipped],
-    ['Duration (wall clock, all shards)', formatDuration(stats.duration)],
+    ['Duration (wall clock, all runs)', formatDuration(stats.duration)],
   );
 }
-if (expectedShards > 0) info.push(['Shards reported', `${foundShards} of ${expectedShards}`]);
+if (expectedShards > 0) info.push(['Reports received', `${foundShards} of ${expectedShards}`]);
 for (const [label, value] of info) {
   out.push(`<tr><td ${cell}><b>${escapeHtml(label)}</b></td><td ${cell}>${escapeHtml(value)}</td></tr>`);
 }
@@ -142,7 +144,7 @@ if (reportProblem) {
   out.push(`<p style="color:#cf222e"><b>${escapeHtml(reportProblem)}</b></p>`);
 } else if (incomplete) {
   out.push(
-    '<p style="color:#9a6700"><b>Results are incomplete:</b> not every shard uploaded its report (it may have hit the 6h job limit or been cancelled). Check the shard jobs in the run.</p>',
+    '<p style="color:#9a6700"><b>Results are incomplete:</b> not every test job uploaded its report (it may have hit the 6h job limit or been cancelled). Check the test jobs in the run.</p>',
   );
 }
 
@@ -167,7 +169,7 @@ if (failures.length) {
 
 if (runUrl) {
   out.push(
-    `<p style="margin-top:16px"><a href="${escapeHtml(runUrl)}">View the workflow run</a> - the merged Playwright HTML report (<code>playwright-report-merged</code>) and per-shard traces are attached to the run as artifacts for 7 days.</p>`,
+    `<p style="margin-top:16px"><a href="${escapeHtml(runUrl)}">View the workflow run</a> - the merged Playwright HTML report (<code>playwright-report-merged</code>) and per-job traces are attached to the run as artifacts for 7 days.</p>`,
   );
 }
 out.push('</div>');
