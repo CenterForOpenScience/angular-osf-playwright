@@ -67,7 +67,7 @@ const test = base.extend<{
 });
 
 test.describe('Registries Search', { tag: ['@smoke', '@core'] }, () => {
-  test('search results exist', async ({ page }) => {
+  test('search results exist', { tag: '@two_minute_drill' }, async ({ page }) => {
     const landingPage = new RegistriesLandingPage(page);
     await landingPage.goto();
     await landingPage.verify(settings.LONG_TIMEOUT_MS);

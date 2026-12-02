@@ -65,7 +65,9 @@ npx playwright test --ui
 ```
 
 Tests are tagged the same way the old suite used pytest markers:
-`@smoke` (was `smoke_test`), `@core` (was `core_functionality`). Filter with:
+`@smoke` (was `smoke_test`), `@core` (was `core_functionality`),
+`@two_minute_drill` (was `two_minute_drill` - the set `two_minute_drill.yml` runs
+against prod). Filter with:
 
 ```bash
 npx playwright test --grep @smoke

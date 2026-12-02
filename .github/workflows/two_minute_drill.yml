@@ -88,8 +88,8 @@ jobs:
             npx playwright install --with-deps ${{ github.event.inputs.browser }}
           fi
 
-      - name: Run full suite against prod
-        run: npx playwright test --project=${{ github.event.inputs.browser }}
+      - name: Run Two Minute Drill tests against prod
+        run: npx playwright test --project=${{ github.event.inputs.browser }} --grep @two_minute_drill
 
       - name: Write failed tests summary
         if: always()

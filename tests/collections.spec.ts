@@ -22,7 +22,7 @@ try {
   providersError = error as Error;
 }
 
-test.describe('Collection Discover Pages', { tag: ['@smoke', '@core'] }, () => {
+test.describe('Collection Discover Pages', { tag: ['@smoke', '@core', '@two_minute_drill'] }, () => {
   if (providersError) {
     test('discover page', () => {
       throw providersError;
