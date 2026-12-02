@@ -1134,7 +1134,7 @@ try {
 // Up to three throttle waits (up to 180s each) plus the normal per-test budget.
 const LANDING_PAGE_TIMEOUT_MS = 3 * 180000 + settings.VERY_LONG_TIMEOUT_MS;
 
-test.describe('Institution Landing Pages', { tag: ['@core'] }, () => {
+test.describe('Institution Landing Pages', { tag: ['@core', '@two_minute_drill'] }, () => {
 
   test.beforeEach(async () => {
     test.setTimeout(LANDING_PAGE_TIMEOUT_MS);

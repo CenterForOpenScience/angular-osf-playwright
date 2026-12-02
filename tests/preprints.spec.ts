@@ -656,7 +656,7 @@ test.describe('Preprint Moderation', () => {
 });
 
 test.describe('Preprint Search', { tag: '@core' }, () => {
-  test('search results exist', { tag: '@smoke' }, async ({ page, landingPage }) => {
+  test('search results exist', { tag: ['@smoke', '@two_minute_drill'] }, async ({ page, landingPage }) => {
     const response = page.waitForResponse((res) => res.url().includes('index-card-search'));
     await landingPage.searchInput.fill('1');
     await landingPage.searchInput.press('Enter');

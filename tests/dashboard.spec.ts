@@ -62,7 +62,7 @@ const POPULAR_PAGE_CLASSES: Record<string, new (page: Page) => BasePage> = {
   registration: RegistrationPage,
 };
 
-test.describe('Popular Pages', () => {
+test.describe('Popular Pages', { tag: '@two_minute_drill' }, () => {
   /**
    * Checks that certain popular pages in OSF Production load correctly. The pages come
    * from the POPULAR_PAGES env var, each as `<type>:<guid>` where type is project,
