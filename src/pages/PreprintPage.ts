@@ -476,21 +476,28 @@ export class PreprintPage extends BasePage {
     await waitForApiIdle(this.page);
   }
 
+  /** The preprint's title - an `h1` in the page header (it used to be a link). */
   get preprintTitle(): Locator {
-    return this.page.locator('a.custom-light-hover.dark-blue-link');
+    return this.identity.getByRole('heading', { level: 1 });
   }
 
   /**
-   * The Angular preprint-detail page has no "Submitted:" text anywhere any more -
-   * verified live via `tests/_debug_inspect.spec.ts` per CLAUDE.md. The equivalent
-   * field is now "Created: {date}" inside the file section, alongside a separate
-   * "Last edited : {date}" span it must not also match.
+   * The file section's date: "Submitted: {date}" (verified live on uat1 and prod, as
+   * in the Python suite); an earlier build showed "Created: {date}". It sits beside a
+   * separate "Last edited : {date}" span it must not also match. Read the date
+   * itself with `dateCreatedText()`.
    */
   get dateCreated(): Locator {
     return this.page
       .locator('osf-preprint-file-section span')
-      .filter({ hasText: /^\s*Created:/ })
+      .filter({ hasText: /^\s*(Submitted|Created):/ })
       .first();
+  }
+
+  /** The date part of `dateCreated`, e.g. "September 28, 2020". */
+  async dateCreatedText(): Promise<string> {
+    const text = await this.dateCreated.innerText();
+    return text.replace(/^\s*(Submitted|Created):/, '').trim();
   }
 
   get allContributors(): Locator {

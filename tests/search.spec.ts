@@ -165,8 +165,7 @@ async function verifyPreprintSearchCard(
   const hasDateOnDetail = await present(preprintDetail.dateCreated, settings.QUICK_TIMEOUT_MS);
   let preprintDateCreated = '';
   if (hasDateOnDetail) {
-    const preprintDateTextFull = await preprintDetail.dateCreated.innerText();
-    preprintDateCreated = preprintDateTextFull.split('Created:')[1].trim();
+    preprintDateCreated = await preprintDetail.dateCreatedText();
   }
 
   await present(preprintDetail.allContributors, 15000);
