@@ -221,27 +221,38 @@ export class InstitutionalLoginPage extends BasePage {
   }
 }
 
+/*
+ * The generic institution sign-in pages below are third-party IdP pages, so their
+ * markup is outside our control. Many have several matches for these selectors (e.g.
+ * two POST forms, or a hidden password box for a second sign-in step - seen on prod
+ * for KU Leuven and UNC Chapel Hill), which made a plain `toBeVisible` fail in strict
+ * mode. Each one therefore accepts the first *visible* match.
+ */
+function firstVisible(page: Page, selector: string): Locator {
+  return page.locator(selector).filter({ visible: true }).first();
+}
+
 export class GenericInstitutionLoginPage extends BasePage {
   get identity(): Locator {
-    return this.page.locator('input[type="password"]');
+    return firstVisible(this.page, 'input[type="password"]');
   }
 }
 
 export class GenericInstitutionEmailLoginPage extends BasePage {
   get identity(): Locator {
-    return this.page.locator('input[type="email"]');
+    return firstVisible(this.page, 'input[type="email"]');
   }
 }
 
 export class GenericInstitutionUsernameLoginPage extends BasePage {
   get identity(): Locator {
-    return this.page.locator('form[method="post"]');
+    return firstVisible(this.page, 'form[method="post" i]');
   }
 }
 
 export class GenericInstitutionIDLoginPage extends BasePage {
   get identity(): Locator {
-    return this.page.locator('input[autocomplete="username"]');
+    return firstVisible(this.page, 'input[autocomplete="username"]');
   }
 }
 
