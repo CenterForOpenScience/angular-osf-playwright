@@ -49,8 +49,24 @@ export class RegistriesLandingPage extends BasePage {
 }
 
 export class PreprintLandingPage extends BasePage {
+  /**
+   * `/preprints`, which the app routes to the landing page at `/preprints/discover`.
+   * Loading `/preprints/discover` directly is redirected to the general search page
+   * (`/search?resourceType=Preprint`) on prod, though not on uat1.
+   */
   get url(): string {
-    return `${settings.OSF_HOME}/preprints/discover`;
+    return `${settings.OSF_HOME}/preprints`;
+  }
+
+  /**
+   * Also waits for the app's own move to `/preprints/discover` and for the landing
+   * page to show - otherwise that URL change lands mid-test, e.g. satisfying `Navbar`'s
+   * wait-for-URL-change before the clicked link has navigated.
+   */
+  async goto(): Promise<this> {
+    await super.goto();
+    await this.page.waitForURL(/\/preprints\/discover/);
+    return this.verify();
   }
 
   get identity(): Locator {
