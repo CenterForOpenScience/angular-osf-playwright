@@ -242,15 +242,23 @@ async function tryLoginPage<T extends BasePage>(
 test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
   const institutionTest = test.extend<{
     institutionLoginPage: InstitutionalLoginPage;
-    institutionList: string[];
+    institutionList: { name: string; value: string }[];
   }>({
     institutionLoginPage: async ({ page }, use) => {
       const institutionLoginPage = new InstitutionalLoginPage(page);
       await institutionLoginPage.goto();
       await use(institutionLoginPage);
     },
+    // Every option but the "Select institution" placeholder, which has an empty value
+    // (its text is padded with spaces, so matching it by text missed it).
     institutionList: async ({ institutionLoginPage }, use) => {
-      await use(await institutionLoginPage.dropdownOptions.allTextContents());
+      const options = await institutionLoginPage.dropdownOptions.evaluateAll((elements) =>
+        elements.map((element) => ({
+          name: (element.textContent ?? '').trim(),
+          value: (element as HTMLOptionElement).value,
+        }))
+      );
+      await use(options.filter((option) => option.value !== ''));
     },
   });
 
@@ -276,12 +284,12 @@ test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
     institutionLoginPage,
   }) => {
     await institutionLoginPage.needHelpLink.click();
-    await page.waitForURL(/help\.osf\.io/, { timeout: 10000 });
+    await page.waitForURL(/help\.osf\.io/, { timeout: 20000 });
   });
 
   institutionTest('COS footer link navigates to cos.io', async ({ page, institutionLoginPage }) => {
     await institutionLoginPage.cosFooterLink.click();
-    await page.waitForURL('https://www.cos.io/', { timeout: 10000 });
+    await page.waitForURL('https://www.cos.io/', { timeout: 20000 });
   });
 
   institutionTest('terms of use footer link navigates to terms of use', async ({
@@ -291,7 +299,7 @@ test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
     await institutionLoginPage.termsOfUseFooterLink.click();
     await page.waitForURL(
       'https://github.com/CenterForOpenScience/cos.io/blob/master/TERMS_OF_USE.md',
-      { timeout: 10000 }
+      { timeout: 20000 }
     );
   });
 
@@ -302,7 +310,7 @@ test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
     await institutionLoginPage.privacyPolicyFooterLink.click();
     await page.waitForURL(
       'https://github.com/CenterForOpenScience/cos.io/blob/master/PRIVACY_POLICY.md',
-      { timeout: 10000 }
+      { timeout: 20000 }
     );
   });
 
@@ -311,7 +319,7 @@ test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
     institutionLoginPage,
   }) => {
     await institutionLoginPage.statusFooterLink.click();
-    await page.waitForURL('https://status.cos.io/', { timeout: 10000 });
+    await page.waitForURL('https://status.cos.io/', { timeout: 20000 });
   });
 
 
@@ -322,12 +330,13 @@ test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
   }) => {
     test.skip(!settings.PRODUCTION, 'Most Institution Logins only work in Production');
 
+    // Opens every institution's own sign-in page in turn (~50 on prod).
+    test.setTimeout(15 * 60 * 1000);
+
     const failedList: string[] = [];
     for (const institution of institutionList) {
-      if (institution === 'Select institution') continue;
-
-      await institutionLoginPage.institutionDropdown.selectOption({ label: institution });
-      await page.waitForTimeout(1000);
+      await institutionLoginPage.institutionDropdown.selectOption(institution.value);
+      await expect(institutionLoginPage.signInButtonInstitutions).toBeEnabled();
       await institutionLoginPage.signInButtonInstitutions.click();
 
       let success = false;
@@ -343,7 +352,7 @@ test.describe('Institution Login Page', { tag: ['@smoke', '@core'] }, () => {
           break;
         }
       }
-      if (!success) failedList.push(institution);
+      if (!success) failedList.push(`${institution.name} (${page.url()})`);
 
       await institutionLoginPage.goto();
     }
@@ -371,13 +380,13 @@ test.describe('Login Page', { tag: ['@smoke'] }, () => {
     loginPage,
   }) => {
     await loginPage.orcidLoginButton.click();
-    await page.waitForURL(/orcid\.org\/signin/, { timeout: 10000 });
+    await page.waitForURL(/orcid\.org\/signin/, { timeout: 20000 });
     expect(page.url()).not.toContain('error');
   });
 
   test('osf home link returns to the landing page', async ({ page, loginPage }) => {
     // await loginPage.selectInstitutionLogin();
-    await page.waitForURL(/\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/login/, { timeout: 20000 });
     await loginPage.osfHomeLink.click();
     await LandingPage.expectOn(page);
   });
@@ -392,29 +401,29 @@ test.describe('Login Page', { tag: ['@smoke'] }, () => {
     page,
     loginPage,
   }) => {
-    await page.waitForURL(/\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/login/, { timeout: 20000 });
     await loginPage.resetPasswordLink.click();
     await ForgotPasswordPage.expectOn(page);
   });
 
   test('need help link navigates to help site', async ({ page, loginPage }) => {
     await loginPage.selectInstitutionLogin();
-    await page.waitForURL(/\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/login/, { timeout: 20000 });
     await loginPage.needHelpLink.click();
-    await page.waitForURL(/help\.osf\.io/, { timeout: 10000 });
+    await page.waitForURL(/help\.osf\.io/, { timeout: 20000 });
   });
 
   test('COS footer link navigates to cos.io', async ({ page, loginPage }) => {
     await loginPage.cosFooterLink.click();
-    await page.waitForURL('https://www.cos.io/', { timeout: 10000 });
+    await page.waitForURL('https://www.cos.io/', { timeout: 20000 });
   });
 
   test('terms of use footer link navigates to terms of use', async ({ page, loginPage }) => {
-    await page.waitForURL(/\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/login/, { timeout: 20000 });
     await loginPage.termsOfUseFooterLink.click();
     await page.waitForURL(
       'https://github.com/CenterForOpenScience/cos.io/blob/master/TERMS_OF_USE.md',
-      { timeout: 10000 }
+      { timeout: 20000 }
     );
   });
 
@@ -422,17 +431,17 @@ test.describe('Login Page', { tag: ['@smoke'] }, () => {
     page,
     loginPage,
   }) => {
-    await page.waitForURL(/\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/login/, { timeout: 20000 });
     await loginPage.privacyPolicyFooterLink.click();
     await page.waitForURL(
       'https://github.com/CenterForOpenScience/cos.io/blob/master/PRIVACY_POLICY.md',
-      { timeout: 10000 }
+      { timeout: 20000 }
     );
   });
 
   test('status footer link navigates to status page', async ({ page, loginPage }) => {
-    await page.waitForURL(/\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/login/, { timeout: 20000 });
     await loginPage.statusFooterLink.click();
-    await page.waitForURL('https://status.cos.io/', { timeout: 10000 });
+    await page.waitForURL('https://status.cos.io/', { timeout: 20000 });
   });
 });

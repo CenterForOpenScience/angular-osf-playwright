@@ -146,7 +146,10 @@ test.describe('My Registrations Draft Tab', { tag: ['@smoke', '@core'] }, () => 
     return DraftRegistrationReviewPage.expectOn(page, settings.LONG_TIMEOUT_MS);
   }
 
-  test('draft registration without project review button', async ({
+  // Skipped: its fixtures create a project, and project creation is disabled
+  // (POST /v2/nodes/ returns 405 "Project creation is currently disabled.").
+  // Declared with test.skip(title, ...) so the fixtures aren't set up at all.
+  test.skip('draft registration without project review button', async ({
     page,
     myRegistrationsPage,
     defaultProjectWithMetadataDescriptionLicense: project,

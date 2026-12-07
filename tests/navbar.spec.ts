@@ -179,7 +179,7 @@ test.describe('Preprints Navbar - Logged In', { tag: ['@smoke', '@core'] }, () =
   test.beforeEach(async ({ page, logInIfNotAlready, throttleOnProd }) => {
     void logInIfNotAlready;
     void throttleOnProd;
-    await page.goto(`${settings.OSF_HOME}/preprints/discover`);
+    await new PreprintLandingPage(page).goto();
   });
 
   test('user profile menu profile link', async ({ page }) => {
