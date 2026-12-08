@@ -833,7 +833,8 @@ test.describe('Branded Providers', { tag: '@smoke' }, () => {
   }
 
   // These providers' preprints link off OSF, so their discover pages aren't checked.
-  const providersLeavingOsf = ['ecoevorxiv', 'engrxiv', 'livedata', 'osf'];
+  // PsyArXiv moved to its own site: /preprints/psyarxiv/discover 301s to psyarxiv.org/search.
+  const providersLeavingOsf = ['ecoevorxiv', 'engrxiv', 'livedata', 'osf', 'psyarxiv'];
 
   for (const provider of providers) {
     test(`detail page [${provider.id}]`, async ({ page, session, browserName }) => {
