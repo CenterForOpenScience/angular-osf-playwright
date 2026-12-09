@@ -250,9 +250,13 @@ jobs:
           BLOB_REPORT_NAME: ${{ matrix.browser }}-shard${{ matrix.shard }}
         run: npx playwright test "${{ steps.test_path.outputs.path }}" --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/2
 
-      - name: Write failed tests summary
+      # Results table (passed/failed/flaky/skipped) plus the list of failed/flaky tests.
+      - name: Write results summary
         if: always()
-        run: node scripts/write-failure-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TITLE: Regression test results (${{ matrix.browser }}, shard ${{ matrix.shard }}/2)
+          BROWSERS: ${{ matrix.browser }}
+        run: node scripts/write-results-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report
         if: always()
@@ -377,12 +381,27 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+      # Results table per browser plus the list of failed/flaky tests, from the merged
+      # JSON report - runs even when nothing was merged, so the summary says so.
+      - name: Write results summary
+        if: always()
+        env:
+          TITLE: Weekly regression test results (all browsers and shards)
+          BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ',') }}
+          EXPECTED_SHARDS: ${{ steps.check.outputs.expected }}
+          FOUND_SHARDS: ${{ steps.check.outputs.found }}
+        run: node scripts/write-results-summary.js merged-results/results.json >> "$GITHUB_STEP_SUMMARY"
+
       - name: Add merged report link to summary
-        if: steps.check.outputs.found != '0'
+        if: always()
         run: |
           {
-            echo "### 📊 Merged report (all shards)"
-            echo "- [Playwright HTML report](${{ steps.upload_merged.outputs.artifact-url }}) - unzip, then run: npx playwright show-report <folder>"
+            echo "### 📊 Reports and artifacts"
+            if [ -n "${{ steps.upload_merged.outputs.artifact-url }}" ]; then
+              echo "- [Merged Playwright HTML report (all shards)](${{ steps.upload_merged.outputs.artifact-url }}) - unzip, then run: npx playwright show-report <folder>"
+            fi
+            echo "- [All artifacts of this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts) - per-shard HTML reports (\`playwright-report-<browser>-shard<N>\`), traces/videos/screenshots of failed tests (\`test-results-<browser>-shard<N>\`) and the merged JSON (\`merged-results\`)."
+            echo "- Per-shard results and report links are in each \"Regression Tests (<browser>, shard N/2)\" job's summary below."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Emails the results after every scheduled run (and manual runs with send_email

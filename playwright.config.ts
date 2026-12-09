@@ -19,9 +19,10 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 2,
   workers: process.env.CI ? 1 : 1,
   // 'github' prints failures as inline GitHub Actions annotations (file/line + error)
-  // directly in the run log/checks UI. 'json' feeds scripts/write-failure-summary.js,
-  // which turns that into a markdown table in the job's Summary page - both let you see
-  // what failed and why without downloading the (often huge) html report/trace artifacts.
+  // directly in the run log/checks UI. 'json' feeds scripts/write-results-summary.js,
+  // which turns that into results and failed-test tables in the job's Summary page - both
+  // let you see what failed and why without downloading the (often huge) html report/trace
+  // artifacts.
   // 'blob' is only added when BLOB_REPORT_NAME is set (the sharded weekly regression
   // workflow sets it per shard); its merge_reports job combines the shards' blob files
   // into one HTML report. The name keeps blob files from different browsers/shards
