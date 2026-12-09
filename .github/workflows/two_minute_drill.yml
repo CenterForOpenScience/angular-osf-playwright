@@ -91,9 +91,13 @@ jobs:
       - name: Run Two Minute Drill tests against prod
         run: npx playwright test --project=${{ github.event.inputs.browser }} --grep @two_minute_drill
 
-      - name: Write failed tests summary
+      # Results table (passed/failed/flaky/skipped) plus the list of failed/flaky tests.
+      - name: Write results summary
         if: always()
-        run: node scripts/write-failure-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TITLE: Two Minute Drill results (${{ github.event.inputs.browser }})
+          BROWSERS: ${{ github.event.inputs.browser }}
+        run: node scripts/write-results-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report
         if: always()

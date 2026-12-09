@@ -188,16 +188,15 @@ jobs:
           path: results/*/blob-report/
           retention-days: 1
 
-      - name: Write failed tests summary
+      # Results table plus the list of failed/flaky tests for each part.
+      - name: Write results summary
         if: always()
+        env:
+          BROWSERS: ${{ matrix.browser }}
         run: |
           for part in part1 part2; do
-            echo "## Smoke tests ${part} (${{ matrix.browser }})" >> "$GITHUB_STEP_SUMMARY"
-            if [ -f "results/${part}/test-results/results.json" ]; then
-              node scripts/write-failure-summary.js "results/${part}/test-results/results.json" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "No results.json found for ${part}." >> "$GITHUB_STEP_SUMMARY"
-            fi
+            TITLE="Smoke tests ${part} (${{ matrix.browser }})" \
+              node scripts/write-results-summary.js "results/${part}/test-results/results.json" >> "$GITHUB_STEP_SUMMARY"
           done
 
       - name: Upload Playwright reports
@@ -305,12 +304,27 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+      # Results table per browser plus the list of failed/flaky tests, from the merged
+      # JSON report - runs even when nothing was merged, so the summary says so.
+      - name: Write results summary
+        if: always()
+        env:
+          TITLE: Production smoke test results
+          BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ',') }}
+          EXPECTED_SHARDS: ${{ steps.check.outputs.expected }}
+          FOUND_SHARDS: ${{ steps.check.outputs.found }}
+        run: node scripts/write-results-summary.js merged-results/results.json >> "$GITHUB_STEP_SUMMARY"
+
       - name: Add merged report link to summary
-        if: steps.check.outputs.found != '0'
+        if: always()
         run: |
           {
-            echo "### 📊 Merged report (all browsers)"
-            echo "- [Playwright HTML report](${{ steps.upload_merged.outputs.artifact-url }}) - unzip, then run: npx playwright show-report <folder>"
+            echo "### 📊 Reports and artifacts"
+            if [ -n "${{ steps.upload_merged.outputs.artifact-url }}" ]; then
+              echo "- [Merged Playwright HTML report (all browsers)](${{ steps.upload_merged.outputs.artifact-url }}) - unzip, then run: npx playwright show-report <folder>"
+            fi
+            echo "- [All artifacts of this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts) - per-browser HTML reports (\`playwright-report-<browser>\`), traces/videos/screenshots of failed tests (\`test-results-<browser>\`) and the merged JSON (\`merged-results\`)."
+            echo "- Per-browser failure tables and report links are in each \"Prod Smoke Tests (<browser>)\" job's summary below."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Emails the results after every scheduled run (and manual runs with send_email
