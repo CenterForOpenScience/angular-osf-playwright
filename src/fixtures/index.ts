@@ -3,7 +3,7 @@ import { faker, Faker } from '@faker-js/faker';
 
 import * as settings from '../../config/settings';
 import * as osfApi from '../api/osfApi';
-import { OsfSession, createSession } from '../api/session';
+import { OsfApiError, OsfSession, createSession } from '../api/session';
 import { acceptCookies, logout, safeLogin, safeLoginShort } from '../pages/LoginPage';
 
 /**
@@ -102,7 +102,20 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       try {
         await osfApi.currentUser(session);
       } catch (error) {
-        throw new Error(`Your user credentials are incorrect. (${error})`);
+        // Only a 401/403 means the USER_ONE credentials are wrong. A 5xx or a timeout
+        // means the environment's API is down or overloaded, so say that instead of
+        // pointing at the secrets.
+        if (error instanceof OsfApiError && (error.status === 401 || error.status === 403)) {
+          throw new Error(`Your user credentials are incorrect. (${error.message})`);
+        }
+        const reason =
+          error instanceof OsfApiError
+            ? `status ${error.status} from ${error.url}`
+            : String(error).split('\n')[0];
+        throw new Error(
+          `${settings.DOMAIN} API unavailable (${settings.API_DOMAIN}): ${reason}. ` +
+            'This is not a credentials problem - check the environment\'s health and re-run.'
+        );
       }
       await use();
     },
