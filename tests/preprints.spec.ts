@@ -64,8 +64,19 @@ const test = base.extend<{
     await use(landingPage);
   },
 
-  /** Port of `project_with_file_reg` - a USER_ONE project with a file, deleted afterwards. */
+  /**
+   * Port of `project_with_file_reg` - a USER_ONE project with a file. Projects are being
+   * archived and some environments refuse to create them (405 "Project creation is
+   * currently disabled"), so an existing project with this title is reused and kept.
+   * Only where there is none is one created, then deleted afterwards.
+   */
   projectWithFileReg: async ({ session }, use) => {
+    const existing = await findUserProjectByTitle(session, PROJECT_WITH_FILE_TITLE);
+    if (existing) {
+      await ensureProjectFile(session, existing, PROJECT_FILE_NAME);
+      await use(existing);
+      return;
+    }
     const project = await osfApi.createProject(session, { title: PROJECT_WITH_FILE_TITLE });
     await osfApi.uploadFakeFile(session, project, PROJECT_FILE_NAME);
     await use(project);
@@ -103,6 +114,30 @@ const test = base.extend<{
     await userTwoSession.dispose();
   },
 });
+
+/** USER_ONE's project with exactly this title, if there is one. */
+async function findUserProjectByTitle(
+  session: OsfSession,
+  title: string
+): Promise<osfApi.OsfProject | null> {
+  const data = await session.get('/v2/users/me/nodes/', { 'filter[title]': title });
+  const node = (data.data as any[]).find((item) => item.attributes.title === title);
+  if (!node) return null;
+  return { id: node.id, raw: node, delete: () => session.delete(`/v2/nodes/${node.id}/`) };
+}
+
+/** Uploads `fileName` to the project's osfstorage unless it is already there. */
+async function ensureProjectFile(
+  session: OsfSession,
+  project: osfApi.OsfProject,
+  fileName: string
+): Promise<void> {
+  const listing = await session.get(
+    `${settings.FILE_DOMAIN}/v1/resources/${project.id}/providers/osfstorage/`
+  );
+  if ((listing.data as any[]).some((item) => item.attributes.name === fileName)) return;
+  await osfApi.uploadFakeFile(session, project, fileName);
+}
 
 /** Port of the "accept via the API, then reload the detail page" step most workflow tests start with. */
 async function acceptAndReload(detailPage: PreprintPage, guid: string): Promise<void> {
@@ -837,7 +872,7 @@ test.describe('Branded Providers', { tag: '@smoke' }, () => {
   const providersLeavingOsf = ['ecoevorxiv', 'engrxiv', 'livedata', 'osf', 'psyarxiv'];
 
   for (const provider of providers) {
-    test(`detail page [${provider.id}]`, async ({ page, session, browserName }) => {
+    test(`And list [${provider.id}]`, async ({ page, session, browserName }) => {
       // The arabixiv discover page is too big for Firefox without a query.
       const query = browserName === 'firefox' && provider.id === 'arabixiv' ? '?q=Analysis' : '';
       const discoverPage = new BrandedPreprintsDiscoverPage(page, provider, query);
