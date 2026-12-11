@@ -28,7 +28,7 @@ function envList(name: string, fallback: string[] = []): string[] {
   return value.split(',').map((item) => item.trim());
 }
 
-const rawEnvName = env('TEST_ENV', env('DOMAIN', 'test'));
+const rawEnvName = env('TEST_ENV', env('DOMAIN', 'test1'));
 if (!isEnvironmentName(rawEnvName)) {
   throw new Error(
     `Unknown TEST_ENV "${rawEnvName}". Expected one of: ${Object.keys(environments).join(', ')}`

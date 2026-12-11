@@ -6,10 +6,10 @@ on:
       test_env:
         description: 'Testing Environment'
         required: true
-        default: 'test'
+        default: 'test1'
         type: choice
         options:
-          - test
+          - test1
           - test2
           - test3
           - test4
@@ -81,6 +81,8 @@ env:
   PROFILE_USER: ${{ secrets.PROFILE_USER }}
   PROFILE_USER_PASSWORD: ${{ secrets.PROFILE_USER_PASSWORD }}
   USER_ONE_TEST_PAT: ${{ secrets.USER_ONE_TEST_PAT }}
+
+  USER_ONE_TEST1_PAT: ${{ secrets.USER_ONE_TEST1_PAT }}
   USER_ONE_TEST2_PAT: ${{ secrets.USER_ONE_TEST2_PAT }}
   USER_ONE_TEST3_PAT: ${{ secrets.USER_ONE_TEST3_PAT }}
   USER_ONE_TEST4_PAT: ${{ secrets.USER_ONE_TEST4_PAT }}

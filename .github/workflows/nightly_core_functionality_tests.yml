@@ -6,16 +6,16 @@ on:
   #   - cron: '0 5 * * 0-5'
 
   # Allows you to run this workflow manually from the Actions tab and change the
-  # testing environment. Scheduled runs (when enabled) use the default, test.
+  # testing environment. Scheduled runs (when enabled) use the default, test1.
   workflow_dispatch:
     inputs:
       test_env:
         description: 'Testing Environment'
         required: true
-        default: 'test'
+        default: 'test1'
         type: choice
         options:
-          - test
+          - test1
           - test2
           - test3
           - test4
@@ -24,7 +24,7 @@ on:
 
 env:
   HEADLESS: 'true'
-  TEST_ENV: ${{ github.event.inputs.test_env || 'test' }}
+  TEST_ENV: ${{ github.event.inputs.test_env || 'test1' }}
   NEW_USER_EMAIL: ${{ secrets.NEW_USER_EMAIL }}
   USER_ONE: ${{ secrets.USER_ONE }}
   USER_ONE_PASSWORD: ${{ secrets.USER_ONE_PASSWORD }}
@@ -50,6 +50,8 @@ env:
   PROFILE_USER: ${{ secrets.PROFILE_USER }}
   PROFILE_USER_PASSWORD: ${{ secrets.PROFILE_USER_PASSWORD }}
   USER_ONE_TEST_PAT: ${{ secrets.USER_ONE_TEST_PAT }}
+
+  USER_ONE_TEST1_PAT: ${{ secrets.USER_ONE_TEST1_PAT }}
   USER_ONE_TEST2_PAT: ${{ secrets.USER_ONE_TEST2_PAT }}
   USER_ONE_TEST3_PAT: ${{ secrets.USER_ONE_TEST3_PAT }}
   USER_ONE_TEST4_PAT: ${{ secrets.USER_ONE_TEST4_PAT }}
@@ -71,7 +73,7 @@ env:
 
 jobs:
   core_functionality_test:
-    name: Core Functionality Tests (${{ matrix.browser }}, ${{ github.event.inputs.test_env || 'test' }})
+    name: Core Functionality Tests (${{ matrix.browser }}, ${{ github.event.inputs.test_env || 'test1' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
