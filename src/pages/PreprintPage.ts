@@ -236,13 +236,13 @@ export class PreprintSubmitPage extends BasePage {
   // File step
 
   /**
-   * "Upload From Your Computer" + "Upload File". No file on disk is needed - the
+   * "Upload From Your Computer" + "Upload file". No file on disk is needed - the
    * file chooser takes the content directly.
    */
   async uploadFileFromComputer(fileName: string): Promise<void> {
     await this.button('Upload From Your Computer').click();
     const fileChooser = this.page.waitForEvent('filechooser');
-    await this.button('Upload File').click();
+    await this.button('Upload file').click();
     await (await fileChooser).setFiles({
       name: fileName,
       mimeType: 'text/plain',

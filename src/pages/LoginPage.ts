@@ -133,29 +133,34 @@ export class Login2FAPage extends BasePage {
   }
 }
 
+/**
+ * The terms-of-service consent prompt. CAS used to show this as an interstitial
+ * login page (`#tosloginForm`); it is now a banner the Angular app shows above the
+ * page content of a logged-in user who hasn't accepted the current terms. Its links
+ * open the app's own terms/privacy pages in a new tab, and it has no cancel link.
+ *
+ * Never click `continueButton` with the shared ToS test account: that accepts the
+ * terms for good and the banner stops appearing for every later run.
+ */
 export class LoginToSPage extends BasePage {
   get identity(): Locator {
-    return this.page.locator('#tosloginForm');
+    return this.page.locator('osf-tos-consent-banner');
   }
 
   get termsOfUseLink(): Locator {
-    return this.identity.getByRole('link', { name: 'Terms of Use', exact: true });
+    return this.identity.getByRole('link', { name: /terms of use/i });
   }
 
   get privacyPolicyLink(): Locator {
-    return this.identity.getByRole('link', { name: 'Privacy Policy', exact: true });
+    return this.identity.getByRole('link', { name: /privacy policy/i });
   }
 
   get tosCheckbox(): Locator {
-    return this.page.locator('#termsOfServiceChecked');
+    return this.identity.getByLabel("I've read and agree to the terms and conditions");
   }
 
   get continueButton(): Locator {
-    return this.page.locator('#primarySubmitButton');
-  }
-
-  get cancelLink(): Locator {
-    return this.page.getByRole('link', { name: 'Cancel and go back to OSF', exact: true });
+    return this.identity.getByRole('button', { name: 'Continue', exact: true });
   }
 }
 
