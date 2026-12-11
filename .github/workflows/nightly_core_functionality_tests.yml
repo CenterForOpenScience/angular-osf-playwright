@@ -6,7 +6,8 @@ on:
   #   - cron: '0 5 * * 0-5'
 
   # Allows you to run this workflow manually from the Actions tab and change the
-  # testing environment. Scheduled runs (when enabled) use the default, test1.
+  # testing environment and browser. Scheduled runs (when enabled) use the defaults:
+  # test1 and all browsers.
   workflow_dispatch:
     inputs:
       test_env:
@@ -21,6 +22,17 @@ on:
           - test4
           - uat1
           - prod
+      browser:
+        description: 'Browser'
+        required: true
+        default: 'All'
+        type: choice
+        options:
+          - All
+          - chromium
+          - firefox
+          - edge
+          - webkit
 
 env:
   HEADLESS: 'true'
@@ -72,14 +84,33 @@ env:
   RL_BYPASS_TOKEN: ${{ secrets.RL_BYPASS_TOKEN }}
 
 jobs:
+  # Sets the browser(s) for the core_functionality_test job below: the one picked in
+  # the browser input, or all four for All and for scheduled runs (which have no inputs).
+  set_matrix:
+    name: Set Matrix of Browser Values
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set_matrix.outputs.matrix }}
+    steps:
+      - id: set_matrix
+        env:
+          BROWSER: ${{ github.event.inputs.browser || 'All' }}
+        run: |
+          if [ "$BROWSER" = "All" ]; then
+            echo 'matrix=["chromium","firefox","edge","webkit"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=[\"$BROWSER\"]" >> "$GITHUB_OUTPUT"
+          fi
+
   core_functionality_test:
     name: Core Functionality Tests (${{ matrix.browser }}, ${{ github.event.inputs.test_env || 'test1' }})
+    needs: [set_matrix]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       max-parallel: 1 # run in series, mirrors the Python suite's BrowserStack concurrency limit
       matrix:
-        browser: [chromium, firefox, edge, webkit]
+        browser: ${{ fromJson(needs.set_matrix.outputs.matrix) }}
     steps:
       - name: Git checkout
         uses: actions/checkout@v4
