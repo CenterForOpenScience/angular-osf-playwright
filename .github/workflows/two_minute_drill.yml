@@ -2,9 +2,21 @@ name: Two Minute Drill
 
 on:
   # Allows you to run this workflow manually from the Actions tab and change the
-  # browser.
+  # testing environment and browser.
   workflow_dispatch:
     inputs:
+      test_env:
+        description: 'Testing Environment'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - test
+          - test2
+          - test3
+          - test4
+          - uat1
+          - prod
       browser:
         description: 'Browser'
         required: true
@@ -18,7 +30,7 @@ on:
 
 env:
   HEADLESS: 'true'
-  TEST_ENV: prod
+  TEST_ENV: ${{ github.event.inputs.test_env || 'prod' }}
   NEW_USER_EMAIL: ${{ secrets.NEW_USER_EMAIL }}
   USER_ONE: ${{ secrets.USER_ONE }}
   USER_ONE_PASSWORD: ${{ secrets.USER_ONE_PASSWORD }}
@@ -65,7 +77,7 @@ env:
 
 jobs:
   two_minute_drill:
-    name: Two Minute Drill (${{ github.event.inputs.browser }})
+    name: Two Minute Drill (${{ github.event.inputs.browser }}, ${{ github.event.inputs.test_env || 'prod' }})
     runs-on: ubuntu-latest
     steps:
       - name: Git checkout
@@ -88,14 +100,14 @@ jobs:
             npx playwright install --with-deps ${{ github.event.inputs.browser }}
           fi
 
-      - name: Run Two Minute Drill tests against prod
+      - name: Run Two Minute Drill tests against ${{ env.TEST_ENV }}
         run: npx playwright test --project=${{ github.event.inputs.browser }} --grep @two_minute_drill
 
       # Results table (passed/failed/flaky/skipped) plus the list of failed/flaky tests.
       - name: Write results summary
         if: always()
         env:
-          TITLE: Two Minute Drill results (${{ github.event.inputs.browser }})
+          TITLE: Two Minute Drill results (${{ github.event.inputs.browser }}, ${{ env.TEST_ENV }})
           BROWSERS: ${{ github.event.inputs.browser }}
         run: node scripts/write-results-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
 

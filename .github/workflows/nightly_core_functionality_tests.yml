@@ -5,12 +5,26 @@ on:
   #   # 5am UTC = 12am EST (Sunday thru Friday)
   #   - cron: '0 5 * * 0-5'
 
-  # Allows you to run this workflow manually from the Actions tab
+  # Allows you to run this workflow manually from the Actions tab and change the
+  # testing environment. Scheduled runs (when enabled) use the default, test.
   workflow_dispatch:
+    inputs:
+      test_env:
+        description: 'Testing Environment'
+        required: true
+        default: 'test'
+        type: choice
+        options:
+          - test
+          - test2
+          - test3
+          - test4
+          - uat1
+          - prod
 
 env:
   HEADLESS: 'true'
-  TEST_ENV: test
+  TEST_ENV: ${{ github.event.inputs.test_env || 'test' }}
   NEW_USER_EMAIL: ${{ secrets.NEW_USER_EMAIL }}
   USER_ONE: ${{ secrets.USER_ONE }}
   USER_ONE_PASSWORD: ${{ secrets.USER_ONE_PASSWORD }}
@@ -57,7 +71,7 @@ env:
 
 jobs:
   core_functionality_test:
-    name: Core Functionality Tests (${{ matrix.browser }})
+    name: Core Functionality Tests (${{ matrix.browser }}, ${{ github.event.inputs.test_env || 'test' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -85,14 +99,14 @@ jobs:
             npx playwright install --with-deps ${{ matrix.browser }}
           fi
 
-      - name: Run full suite against test
+      - name: Run full suite against ${{ env.TEST_ENV }}
         run: npx playwright test --project=${{ matrix.browser }}
 
       # Results table (passed/failed/flaky/skipped) plus the list of failed/flaky tests.
       - name: Write results summary
         if: always()
         env:
-          TITLE: Core functionality test results (${{ matrix.browser }})
+          TITLE: Core functionality test results (${{ matrix.browser }}, ${{ env.TEST_ENV }})
           BROWSERS: ${{ matrix.browser }}
         run: node scripts/write-results-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
 
