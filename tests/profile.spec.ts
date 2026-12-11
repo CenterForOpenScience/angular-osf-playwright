@@ -11,6 +11,7 @@ import {
   verifyProjectCard,
   verifyFileCard,
 } from '../src/utils/searchCards';
+import { present } from '../src/utils';
 
 /**
  * Port of `tests/test_profile.py`. The profile page's tabs/filters/results
@@ -65,6 +66,47 @@ async function checkSearchInFilteringOptionsFor(
   await profilePage.checkSearchInFilteringOptions(recordIndex);
 }
 
+/**
+ * Opens the Projects tab and skips the test when the profile user's projects have no
+ * values for the filter - seen on uat1, where PROFILE_USER has a single indexed project
+ * with only a license and an institution. The app then either leaves the filter out
+ * (Resource type, Includes community schema) or shows it with an empty "No results
+ * found" list (Subject, Funder). The shared `checkFilteringBy*` helpers take that
+ * placeholder row for an option and time out reading its "(N)" count.
+ *
+ * For filters given a `valuePath`, opening the filter fetches its values
+ * (`index-value-search?valueSearchPropertyPath=<valuePath>`), and that response
+ * decides. The filter is closed again afterwards, since the helpers open it themselves.
+ *
+ * Waits for the tab's results first: right after a bare tab click the All tab's
+ * filters are still on screen, and clicking one of those races their removal.
+ */
+async function openProjectsTabWithFilter(
+  profilePage: ProfilePage,
+  menu: Locator,
+  filterName: string,
+  valuePath?: string
+): Promise<void> {
+  const skipReason = `The profile user's projects have no "${filterName}" values here`;
+  await profilePage.openTab(profilePage.projectsTabLink);
+  if (!(await present(menu, 5000))) {
+    test.skip(true, `${skipReason}, so the filter is not offered`);
+  }
+  if (!valuePath) return;
+  const valuesResponse = menu.page().waitForResponse(
+    (response) =>
+      response.url().includes('index-value-search') &&
+      new URL(response.url()).searchParams.get('valueSearchPropertyPath') === valuePath
+  );
+  await menu.click();
+  const body = await (await valuesResponse).json();
+  const valueCount = (body.included ?? []).filter((item: { type: string }) => item.type === 'search-result').length;
+  if (valueCount === 0) {
+    test.skip(true, `${skipReason} (its list is empty)`);
+  }
+  await menu.click();
+}
+
 // -------------------------------------------------------------------------------
 // TestProfilePageProjectsTab (22 tests, 2 skipped ENG-10778)
 // -------------------------------------------------------------------------------
@@ -90,7 +132,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('filtering by subject on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.subjectMenu, 'Subject', 'subject');
     await profilePageShort.checkFilteringBySubject('1');
   });
 
@@ -100,7 +142,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('filtering by funder on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.funderMenu, 'Funder', 'funder');
     await profilePageShort.checkFilteringByFunder();
   });
 
@@ -111,7 +153,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('filtering by community schema on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.includesCommunitySchemaMenu, 'Includes community schema');
     await profilePageShort.checkFilteringByIncludesCommunitySchema();
   });
 
@@ -122,7 +164,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('filtering by resource type on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.resourceTypeMenu, 'Resource type');
     await profilePageShort.checkFilteringByResourceType('Book');
   });
 
@@ -169,7 +211,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('search in filtering by funder on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.funderMenu, 'Funder', 'funder');
     await checkSearchInFilteringOptionsFor(
       profilePageShort,
       profilePageShort.funderMenu,
@@ -178,7 +220,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('search in filtering by subject on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.subjectMenu, 'Subject', 'subject');
     await checkSearchInFilteringOptionsFor(
       profilePageShort,
       profilePageShort.subjectMenu,
@@ -196,7 +238,7 @@ test.describe('Profile Page Projects Tab', () => {
   });
 
   test('search in filtering by resource type on projects tab', async ({ profilePageShort }) => {
-    await profilePageShort.projectsTabLink.click();
+    await openProjectsTabWithFilter(profilePageShort, profilePageShort.resourceTypeMenu, 'Resource type');
     await checkSearchInFilteringOptionsFor(
       profilePageShort,
       profilePageShort.resourceTypeMenu,

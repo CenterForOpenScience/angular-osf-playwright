@@ -52,8 +52,11 @@ export const PROD_THROTTLE = envInt('PROD_THROTTLE', 5);
 
 export const NEW_USER_EMAIL = env('NEW_USER_EMAIL');
 
-// Preferred node must be set to run tests on production.
-export const PREFERRED_NODE = env('PREFERRED_NODE') || null;
+// Preferred node must be set to run tests on production. A node id only exists on
+// the environment it was created on, so PREFERRED_NODE_<ENV> (e.g.
+// PREFERRED_NODE_UAT1) wins over the shared PREFERRED_NODE when it is set.
+export const PREFERRED_NODE =
+  env(`PREFERRED_NODE_${DOMAIN.toUpperCase()}`) || env('PREFERRED_NODE') || null;
 export const POPULAR_PAGES = envList('POPULAR_PAGES');
 
 export const EXPECTED_PROVIDERS = envList('EXPECTED_PROVIDERS', [

@@ -349,10 +349,12 @@ test.describe('Institutions Navbar - Logged In', { tag: ['@smoke', '@core'] }, (
 
 
 test.describe('Projects Navbar - Logged In', { tag: ['@smoke', '@core'] }, () => {
-  test.beforeEach(async ({ page, logInIfNotAlready, projectWithFile, throttleOnProd }) => {
+  // defaultProjectWithFile looks up an existing project instead of creating one:
+  // project creation is disabled now that Projects are archived.
+  test.beforeEach(async ({ page, logInIfNotAlready, defaultProjectWithFile, throttleOnProd }) => {
     void logInIfNotAlready;
     void throttleOnProd;
-    await page.goto(`${settings.OSF_HOME}/${projectWithFile.id}`);
+    await page.goto(`${settings.OSF_HOME}/${defaultProjectWithFile.id}`);
   });
 
   test('search link', async ({ page }) => {

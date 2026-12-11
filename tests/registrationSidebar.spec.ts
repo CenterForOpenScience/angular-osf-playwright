@@ -91,17 +91,12 @@ test.describe('Registration Outputs', { tag: '@core' }, () => {
 
   for (const resourceType of resourceTypes) {
     test(`add new resource - ${resourceType}`, async ({ page }) => {
+      await osfApi.deleteRegistrationResource(guid);
       await page.goto(registrationUrl(guid));
       const regPage = new RegistrationPage(page);
       await regPage.openPracticeResourceData.click();
       await expect(regPage.addResourceButton).toBeVisible();
-
-      const existingResourceId = await osfApi.getRegistrationResourceId(guid);
-      if (existingResourceId) {
-        await osfApi.deleteRegistrationResource(guid);
-        await page.reload();
-        await expect(regPage.resourceBlock).toHaveCount(0);
-      }
+      await expect(regPage.resourceBlock).toHaveCount(0);
 
       await regPage.addResourceButton.click();
       await regPage.doiInputField.fill('https://doi.org/10.1126/science.aar3646');
