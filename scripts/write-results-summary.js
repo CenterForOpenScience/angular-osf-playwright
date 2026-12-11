@@ -5,11 +5,23 @@
 // run can be reviewed on its Summary page without downloading any artifact.
 //
 // Usage: node scripts/write-results-summary.js <merged-results.json> >> "$GITHUB_STEP_SUMMARY"
+//        node scripts/write-results-summary.js <merged-results.json> --notice
 // Env: TITLE (heading, default "Test results"), BROWSERS (comma-separated, so a browser
-// whose run produced no report still gets a row), EXPECTED_SHARDS / FOUND_SHARDS (optional).
+// whose run produced no report still gets a row), EXPECTED_SHARDS / FOUND_SHARDS (optional),
+// COLLAPSE=true (fold the results table and failure list into a <details> block, used by
+// the per-shard summaries so the merged one is the first open table on the page).
+//
+// --notice prints the totals as `::notice` workflow commands instead of markdown (run it
+// without redirecting stdout). GitHub lists notices in the Annotations box at the top of
+// the run's Summary page, above every job summary - the only place a later job (the merge
+// job) can put something above the earlier shard jobs' summaries.
 const fs = require("fs");
 
-const reportPath = process.argv[2] || "merged-results/results.json";
+const reportPath =
+  process.argv.slice(2).find((arg) => !arg.startsWith("--")) ||
+  "merged-results/results.json";
+const noticeMode = process.argv.includes("--notice");
+const collapse = process.env.COLLAPSE === "true";
 const title = process.env.TITLE || "Test results";
 const MAX_ERROR_LINES = 25;
 
@@ -27,6 +39,26 @@ function escapeHtml(str) {
 // Markdown table cells: no pipes or newlines, and no raw HTML (GitHub would render it).
 function escapeCell(str) {
   return escapeHtml(str).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+
+// Workflow command escaping (as in @actions/core): the message, and additionally the
+// `key=value` properties, which are split on ',' and ':'.
+function escapeData(str) {
+  return String(str)
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
+}
+
+function escapeProperty(str) {
+  return escapeData(str).replace(/:/g, "%3A").replace(/,/g, "%2C");
+}
+
+function stripMarkdown(str) {
+  return String(str)
+    .replace(/^>\s*/, "")
+    .replace(/\*\*|`/g, "")
+    .trim();
 }
 
 function formatDuration(ms) {
@@ -156,6 +188,42 @@ if (report) {
   }
   out.push("");
 
+  if (noticeMode) {
+    const plainVerdict = verdict.replace(/\*\*/g, "");
+    const line = (c) =>
+      `${c.total} tests · ✅ ${c.passed} passed · ❌ ${c.failed} failed · ⚠️ ${c.flaky} flaky · ⏭️ ${c.skipped} skipped · test time ${formatDuration(c.duration)}`;
+    const notices = [
+      [
+        title,
+        `Result: ${plainVerdict} · Pass rate: ${passRate} · Wall clock: ${formatDuration(report.stats?.duration)}` +
+          `${incomplete ? ` · only ${foundShards} of ${expectedShards} shards reported` : ""}` +
+          ` · All: ${line(totals)}`,
+      ],
+    ];
+    const projects = Object.keys(byProject).sort();
+    if (projects.length > 1) {
+      for (const project of projects) {
+        const c = byProject[project];
+        notices.push([
+          `${title} - ${project}`,
+          c ? line(c) : "no report",
+        ]);
+      }
+    }
+    for (const [noticeTitle, message] of notices) {
+      console.log(
+        `::notice title=${escapeProperty(noticeTitle)}::${escapeData(message)}`,
+      );
+    }
+    process.exit(0);
+  }
+
+  if (collapse) {
+    out.push(
+      "<details><summary><b>Results table and failed tests of this run</b></summary>\n",
+    );
+  }
+
   out.push(
     "| Browser | Total | ✅ Passed | ❌ Failed | ⚠️ Flaky | ⏭️ Skipped | Test time |",
   );
@@ -219,6 +287,16 @@ if (report) {
     });
     out.push("</details>\n");
   }
+
+  if (collapse) out.push("</details>\n");
+}
+
+if (noticeMode) {
+  // Only reached when there was no report to read.
+  console.log(
+    `::warning title=${escapeProperty(title)}::${escapeData(stripMarkdown(out.slice(1).join(" ")))}`,
+  );
+  process.exit(0);
 }
 
 console.log(out.join("\n"));

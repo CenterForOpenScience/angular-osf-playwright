@@ -256,6 +256,9 @@ jobs:
         env:
           TITLE: Regression test results (${{ matrix.browser }}, shard ${{ matrix.shard }}/2)
           BROWSERS: ${{ matrix.browser }}
+          # Folded, so the merged table (merge_reports job, shown after the shards) is the
+          # first open table on the run's Summary page.
+          COLLAPSE: 'true'
         run: node scripts/write-results-summary.js test-results/results.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report
@@ -391,6 +394,18 @@ jobs:
           EXPECTED_SHARDS: ${{ steps.check.outputs.expected }}
           FOUND_SHARDS: ${{ steps.check.outputs.found }}
         run: node scripts/write-results-summary.js merged-results/results.json >> "$GITHUB_STEP_SUMMARY"
+
+      # The merged totals as a notice: GitHub lists notices in the Annotations box at the
+      # top of the run's Summary page, above the shard jobs' summaries. (A job summary can't
+      # be moved there - they're shown in job order, and this job runs last.)
+      - name: Show merged totals at the top of the run summary
+        if: always()
+        env:
+          TITLE: Weekly regression results (all browsers and shards)
+          BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ',') }}
+          EXPECTED_SHARDS: ${{ steps.check.outputs.expected }}
+          FOUND_SHARDS: ${{ steps.check.outputs.found }}
+        run: node scripts/write-results-summary.js merged-results/results.json --notice
 
       - name: Add merged report link to summary
         if: always()
