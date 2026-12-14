@@ -14,8 +14,6 @@ import {
 const UPLOAD_FILE_NAME = 'selenium_preprint_test.txt';
 
 
-const LONG_FLOW_TIMEOUT_MS = 180_000;
-
 const test = base.extend<{
   myPreprintsPage: MyPreprintsPage;
   createPreprints: string[];
@@ -63,7 +61,7 @@ async function deleteSupplementalProjects(session: OsfSession, since: string): P
 test.describe('My Preprints Page', () => {
   test.beforeEach(async ({ mustBeLoggedIn }) => {
     void mustBeLoggedIn;
-    test.setTimeout(LONG_FLOW_TIMEOUT_MS);
+    test.setTimeout(settings.LONG_FLOW_TIMEOUT_MS);
     test.skip(settings.PRODUCTION, 'Test should not run on production');
   });
 
@@ -180,10 +178,8 @@ test.describe('My Preprints Page', () => {
       await expect(submitPage.preregistrationInput).toBeEditable();
       await submitPage.preregistrationInput.fill('QA Testing');
       await expect(submitPage.nextButton).toBeEnabled();
-      await submitPage.goToNextStep('Supplements (optional)');
-
-      // Supplements are skipped; Review
-      await submitPage.goToNextStep('Consent To Publish');
+      // Supplements (where the stepper still has them) are skipped; Review
+      await submitPage.goFromAssertionsToReview();
       await submitPage.button('Submit').click();
 
       const detailPage = await PreprintPage.expectOn(page);

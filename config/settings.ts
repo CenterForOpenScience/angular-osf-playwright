@@ -46,6 +46,11 @@ export const QUICK_TIMEOUT_MS = envInt('QUICK_TIMEOUT', 4) * 1000;
 export const TIMEOUT_MS = envInt('TIMEOUT', 25) * 1000;
 export const LONG_TIMEOUT_MS = envInt('LONG_TIMEOUT', 35) * 1000;
 export const VERY_LONG_TIMEOUT_MS = envInt('VERY_LONG_TIMEOUT', 60) * 1000;
+// Whole-test budget (`test.setTimeout`) for multi-step flows - several forms plus API
+// setup calls, each within its own step timeout but well past VERY_LONG_TIMEOUT_MS
+// together. Derived from it so that raising VERY_LONG_TIMEOUT for a slow environment
+// raises this too.
+export const LONG_FLOW_TIMEOUT_MS = VERY_LONG_TIMEOUT_MS * 3;
 
 // Not a wait timeout - a deliberate rate-limit sleep before hitting production.
 export const PROD_THROTTLE = envInt('PROD_THROTTLE', 5);
