@@ -77,6 +77,12 @@ test.describe('2FA Page', { tag: '@core' }, () => {
 });
 
 
+/**
+ * The ToS prompt is now an in-app banner rather than a CAS page (see
+ * `LoginToSPage`). These tests never click Continue, so the ToS account keeps
+ * seeing the banner. The original's "cancel link returns to landing page" test was
+ * dropped: the banner has no cancel link.
+ */
 test.describe('Terms of Service Page', { tag: '@core' }, () => {
   test.beforeEach(() => {
     test.skip(settings.PRODUCTION, 'Test should not run on production');
@@ -85,36 +91,29 @@ test.describe('Terms of Service Page', { tag: '@core' }, () => {
   test('continue button is disabled until checkbox is checked', async ({ page }) => {
     await oldLogin(page, settings.CAS_TOS_USER, settings.CAS_TOS_USER_PASSWORD);
     const tosPage = await LoginToSPage.expectOn(page);
-    await expect(page.locator('#primarySubmitButton')).toBeDisabled();
-    await tosPage.tosCheckbox.click();
+    await expect(tosPage.continueButton).toBeDisabled();
+    await tosPage.tosCheckbox.check();
     await expect(tosPage.continueButton).toBeEnabled();
   });
 
   test('terms of use link navigates to terms of use', async ({ page }) => {
     await oldLogin(page, settings.CAS_TOS_USER, settings.CAS_TOS_USER_PASSWORD);
     const tosPage = await LoginToSPage.expectOn(page);
-    await tosPage.termsOfUseLink.click();
-    await page.waitForURL(
-      'https://github.com/CenterForOpenScience/cos.io/blob/master/TERMS_OF_USE.md',
-      { timeout: 10000 }
-    );
+    const [termsTab] = await Promise.all([
+      page.waitForEvent('popup'),
+      tosPage.termsOfUseLink.click(),
+    ]);
+    await expect(termsTab).toHaveURL(`${settings.OSF_HOME}/terms-of-use`);
   });
 
   test('privacy policy link navigates to privacy policy', async ({ page }) => {
     await oldLogin(page, settings.CAS_TOS_USER, settings.CAS_TOS_USER_PASSWORD);
     const tosPage = await LoginToSPage.expectOn(page);
-    await tosPage.privacyPolicyLink.click();
-    await page.waitForURL(
-      'https://github.com/CenterForOpenScience/cos.io/blob/master/PRIVACY_POLICY.md',
-      { timeout: 10000 }
-    );
-  });
-
-  test('cancel link returns to landing page', async ({ page }) => {
-    await oldLogin(page, settings.CAS_TOS_USER, settings.CAS_TOS_USER_PASSWORD);
-    const tosPage = await LoginToSPage.expectOn(page);
-    await tosPage.cancelLink.click();
-    await LandingPage.expectOn(page);
+    const [privacyTab] = await Promise.all([
+      page.waitForEvent('popup'),
+      tosPage.privacyPolicyLink.click(),
+    ]);
+    await expect(privacyTab).toHaveURL(`${settings.OSF_HOME}/privacy-policy`);
   });
 });
 

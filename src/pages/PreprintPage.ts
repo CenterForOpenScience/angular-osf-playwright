@@ -223,6 +223,23 @@ export class PreprintSubmitPage extends BasePage {
     await waitForApiIdle(this.page);
   }
 
+  /**
+   * From Author Assertions to the Review step. The stepper used to have an optional
+   * "Supplements (optional)" step in between; uat1 dropped it (Dec 2026) and goes
+   * straight to Review. Steps through it where it's still there.
+   */
+  async goFromAssertionsToReview(): Promise<void> {
+    const supplements = this.stepHeading('Supplements (optional)');
+    const review = this.stepHeading('Consent To Publish');
+    await this.nextButton.click();
+    await expect(supplements.or(review)).toBeVisible();
+    if (await supplements.isVisible()) {
+      await this.goToNextStep('Consent To Publish');
+      return;
+    }
+    await waitForApiIdle(this.page);
+  }
+
   // Title and Abstract step
 
   get titleInput(): Locator {
@@ -236,13 +253,13 @@ export class PreprintSubmitPage extends BasePage {
   // File step
 
   /**
-   * "Upload From Your Computer" + "Upload File". No file on disk is needed - the
+   * "Upload From Your Computer" + "Upload file". No file on disk is needed - the
    * file chooser takes the content directly.
    */
   async uploadFileFromComputer(fileName: string): Promise<void> {
     await this.button('Upload From Your Computer').click();
     const fileChooser = this.page.waitForEvent('filechooser');
-    await this.button('Upload File').click();
+    await this.button('Upload file').click();
     await (await fileChooser).setFiles({
       name: fileName,
       mimeType: 'text/plain',
@@ -386,6 +403,14 @@ export class PreprintEditPage extends PreprintSubmitPage {
 export class PreprintNewVersionPage extends PreprintSubmitPage {
   protected get headingText(): string {
     return 'Create New Version';
+  }
+
+  /**
+   * The stepper's "Delete" (the draft) - not the icon-only "Delete" next to the uploaded
+   * file, which has the same accessible name but no visible text.
+   */
+  get deleteDraftButton(): Locator {
+    return this.button('Delete').filter({ hasText: 'Delete' });
   }
 }
 
@@ -781,8 +806,12 @@ export class MyPreprintsPage extends BasePage {
       .filter({ hasNot: this.page.locator('p-skeleton') });
   }
 
+  /**
+   * The title text of each row. The title cell also holds an `osf-migrated-label` badge
+   * ("Migrated"), so the title's own span is read, not the whole cell.
+   */
   get titleCells(): Locator {
-    return this.rows.locator('td:first-child');
+    return this.rows.locator('td:first-child > div > span:first-child');
   }
 
   /** Port of `is_preprint_visible` - the rows whose title is exactly `title`. */

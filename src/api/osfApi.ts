@@ -43,7 +43,16 @@ export async function getNode(
   if (!nodeId) {
     throw new Error('getNode requires a nodeId (PREFERRED_NODE is not set).');
   }
-  const data = await session.get(`/v2/nodes/${nodeId}/`);
+  const data = await session.get(`/v2/nodes/${nodeId}/`).catch((error: unknown) => {
+    if (nodeId === settings.PREFERRED_NODE && error instanceof OsfApiError && error.status === 404) {
+      throw new Error(
+        `PREFERRED_NODE (${nodeId}) does not exist on ${settings.DOMAIN}. Node ids are ` +
+          `per environment: set PREFERRED_NODE_${settings.DOMAIN.toUpperCase()} to a ` +
+          `project of USER_ONE's on ${settings.DOMAIN}.`
+      );
+    }
+    throw error;
+  });
   return toProject(session, data.data);
 }
 
@@ -218,7 +227,10 @@ export async function getUserGuid(
   session: OsfSession,
   userName: string
 ): Promise<string | undefined> {
-  let url: string | undefined = '/v2/users/?page=1';
+  // Filter server-side: paging through every user (10 a page) took minutes on uat1
+  // (~2,800 users) and timed tests out. `filter[full_name]` is a substring match, so
+  // the exact comparison below still picks the right user.
+  let url: string | undefined = `/v2/users/?filter[full_name]=${encodeURIComponent(userName)}`;
   while (url) {
     const data: any = await session.get(url);
     const users = data.data ?? [];
@@ -726,11 +738,22 @@ export async function getRegistrationResourceId(
   return match?.id ?? null;
 }
 
-/** Port of `delete_registration_resource`. */
+/**
+ * Deletes every resource (output) on the registration, not only today's as the
+ * Python `delete_registration_resource` did. Resources leaked by a failed run on an
+ * earlier day otherwise stay on the shared fixture registration for good: they add
+ * extra Edit/Delete buttons to the outputs dialog, and a leftover with the same PID
+ * and type makes the next create fail with "A Resource with the provided PID and
+ * Resource Type already exists".
+ */
 export async function deleteRegistrationResource(registrationId: string): Promise<void> {
   const session = await registrationsSession();
-  const resourceId = await getRegistrationResourceId(registrationId);
-  await session.delete(`/v2/resources/${resourceId}`);
+  const data = await session.get(`/v2/registrations/${registrationId}/resources/`, {
+    'page[size]': '100',
+  });
+  for (const resource of (data.data as any[]) ?? []) {
+    await session.delete(`/v2/resources/${resource.id}/`);
+  }
 }
 
 /** Port of `create_registration_resource`. */
@@ -739,10 +762,7 @@ export async function createRegistrationResource(
   resourceType: string
 ): Promise<void> {
   const session = await registrationsSession();
-  const existingResourceId = await getRegistrationResourceId(registrationGuid);
-  if (existingResourceId) {
-    await deleteRegistrationResource(registrationGuid);
-  }
+  await deleteRegistrationResource(registrationGuid);
 
   const data = await session.post('/v2/resources/', {
     data: {
@@ -1227,6 +1247,14 @@ async function attachFileAndSubmitPreprint(
     },
   });
   if (moderationType !== null) {
+    // `submit` is refused ("A primary file is required to submit a preprint for
+    // moderation") when it reads the preprint from before the PATCH above.
+    await waitUntilVisible(`preprint ${preprintId} has its primary file`, async () => {
+      const primaryFile = (await getPreprintDetails(session, preprintId)).relationships
+        ?.primary_file;
+      const reference = primaryFile?.data?.id ?? primaryFile?.links?.related?.href ?? '';
+      return String(reference).includes(fileId);
+    });
     await session.post(`/v2/preprints/${preprintId}/review_actions/`, {
       data: {
         type: 'review_actions',

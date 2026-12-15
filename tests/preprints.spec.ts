@@ -45,10 +45,6 @@ const PENDING_POST_MODERATION_BANNER =
   'Pending: Selenium Post-moderation uses post-moderation. This preprint is publicly ' +
   'available and searchable but is subject to removal by a moderator.';
 
-// The workflow, moderation and overview tests walk several multi-step forms and make
-// several API calls each - well past the default per-test budget.
-const LONG_FLOW_TIMEOUT_MS = 180_000;
-
 const test = base.extend<{
   landingPage: PreprintLandingPage;
   projectWithFileReg: osfApi.OsfProject;
@@ -64,8 +60,19 @@ const test = base.extend<{
     await use(landingPage);
   },
 
-  /** Port of `project_with_file_reg` - a USER_ONE project with a file, deleted afterwards. */
+  /**
+   * Port of `project_with_file_reg` - a USER_ONE project with a file. Projects are being
+   * archived and some environments refuse to create them (405 "Project creation is
+   * currently disabled"), so an existing project with this title is reused and kept.
+   * Only where there is none is one created, then deleted afterwards.
+   */
   projectWithFileReg: async ({ session }, use) => {
+    const existing = await findUserProjectByTitle(session, PROJECT_WITH_FILE_TITLE);
+    if (existing) {
+      await ensureProjectFile(session, existing, PROJECT_FILE_NAME);
+      await use(existing);
+      return;
+    }
     const project = await osfApi.createProject(session, { title: PROJECT_WITH_FILE_TITLE });
     await osfApi.uploadFakeFile(session, project, PROJECT_FILE_NAME);
     await use(project);
@@ -103,6 +110,30 @@ const test = base.extend<{
     await userTwoSession.dispose();
   },
 });
+
+/** USER_ONE's project with exactly this title, if there is one. */
+async function findUserProjectByTitle(
+  session: OsfSession,
+  title: string
+): Promise<osfApi.OsfProject | null> {
+  const data = await session.get('/v2/users/me/nodes/', { 'filter[title]': title });
+  const node = (data.data as any[]).find((item) => item.attributes.title === title);
+  if (!node) return null;
+  return { id: node.id, raw: node, delete: () => session.delete(`/v2/nodes/${node.id}/`) };
+}
+
+/** Uploads `fileName` to the project's osfstorage unless it is already there. */
+async function ensureProjectFile(
+  session: OsfSession,
+  project: osfApi.OsfProject,
+  fileName: string
+): Promise<void> {
+  const listing = await session.get(
+    `${settings.FILE_DOMAIN}/v1/resources/${project.id}/providers/osfstorage/`
+  );
+  if ((listing.data as any[]).some((item) => item.attributes.name === fileName)) return;
+  await osfApi.uploadFakeFile(session, project, fileName);
+}
 
 /** Port of the "accept via the API, then reload the detail page" step most workflow tests start with. */
 async function acceptAndReload(detailPage: PreprintPage, guid: string): Promise<void> {
@@ -144,8 +175,7 @@ async function editTitleAbstractAndSubject(
   await editPage.tagsInput.fill(tag);
   await editPage.tagsInput.press('Enter');
   await editPage.goToNextStep('Author Assertions');
-  await editPage.goToNextStep('Supplements (optional)');
-  await editPage.goToNextStep('Consent To Publish');
+  await editPage.goFromAssertionsToReview();
   await editPage.button('Submit').click();
 
   await detailPage.verify();
@@ -188,7 +218,7 @@ async function expectWithdrawalRequestState(guid: string, machineState: string):
 test.describe('Preprint Workflow', () => {
   test.beforeEach(async ({ mustBeLoggedIn }) => {
     void mustBeLoggedIn;
-    test.setTimeout(LONG_FLOW_TIMEOUT_MS);
+    test.setTimeout(settings.LONG_FLOW_TIMEOUT_MS);
     test.skip(settings.PRODUCTION, 'Test should not run on production');
   });
 
@@ -231,7 +261,7 @@ test.describe('Preprint Workflow', () => {
     await expect(submitPage.preregistrationInput).toBeEditable();
     await submitPage.preregistrationInput.fill('QA Testing');
     await expect(submitPage.nextButton).toBeEnabled();
-    await submitPage.goToNextStep('Supplements (optional)');
+    await submitPage.goFromAssertionsToReview();
   });
 
   test('edit preprint', async ({ page, preprintDetailPage }) => {
@@ -311,8 +341,7 @@ test.describe('Preprint Workflow', () => {
     await editPage.goToNextStep('File');
     await editPage.goToNextStep('Metadata');
     await editPage.goToNextStep('Author Assertions');
-    await editPage.goToNextStep('Supplements (optional)');
-    await editPage.goToNextStep('Consent To Publish');
+    await editPage.goFromAssertionsToReview();
     await editPage.button('Submit').click();
 
     await preprintDetailPage.verify();
@@ -357,8 +386,8 @@ test.describe('Preprint Workflow', () => {
     await preprintDetailPage.createNewVersionButton.click();
     const versionPage = await PreprintNewVersionPage.expectOn(page);
     await versionPage.uploadFileFromComputer(UPLOAD_FILE_NAME);
-    await expect(versionPage.button('Delete')).toBeVisible();
-    await versionPage.button('Delete').click();
+    await expect(versionPage.deleteDraftButton).toBeVisible();
+    await versionPage.deleteDraftButton.click();
     const confirmDialog = page.getByRole('alertdialog', { name: 'Delete Preprint Draft' });
     await confirmDialog.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(confirmDialog).toBeHidden();
@@ -455,7 +484,7 @@ async function openAsLoggedOut(page: Page, preprintGuid: string): Promise<Prepri
 
 test.describe('Preprint Moderation', () => {
   test.beforeEach(async () => {
-    test.setTimeout(LONG_FLOW_TIMEOUT_MS);
+    test.setTimeout(settings.LONG_FLOW_TIMEOUT_MS);
     test.skip(settings.PRODUCTION, 'Test should not run on production');
   });
 
@@ -490,13 +519,11 @@ test.describe('Preprint Moderation', () => {
     // shows that the rejection happened.
     await expectPublishAndReviewStates(guid, false, 'rejected');
 
-    // A rejected preprint isn't public: logged out, the app sends you to its
-    // "forbidden" page instead of the preprint.
+    // A rejected preprint isn't public: logged out, the app shows "Page Not Found"
+    // instead of the preprint (as Python's `expect_redirect_to=PreprintPageNotFoundPage`).
     await logout(page);
     await page.goto(new PreprintPage(page, guid).url as string);
-    await expect(
-      page.getByRole('heading', { name: "You Don't Have Permission To Perform This Action" })
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Page not found$/i })).toBeVisible();
     expect(page.url()).not.toContain(PRE_MODERATION.id);
   });
 
@@ -702,7 +729,7 @@ test.describe('Preprint Metrics', { tag: ['@smoke', '@core'] }, () => {
       // The first load above counts one view, but the count (the same API metric the
       // page shows) can lag behind it - reloading before it lands shows +0. Wait for it:
       // on uat1 it was still uncounted 30s after the load.
-      test.setTimeout(LONG_FLOW_TIMEOUT_MS);
+      test.setTimeout(settings.LONG_FLOW_TIMEOUT_MS);
       await expect
         .poll(() => osfApi.getPreprintViewsCount(latestPreprintGuid), {
           message: 'the first page load is counted as a view',
@@ -837,7 +864,7 @@ test.describe('Branded Providers', { tag: '@smoke' }, () => {
   const providersLeavingOsf = ['ecoevorxiv', 'engrxiv', 'livedata', 'osf', 'psyarxiv'];
 
   for (const provider of providers) {
-    test(`detail page [${provider.id}]`, async ({ page, session, browserName }) => {
+    test(`And list [${provider.id}]`, async ({ page, session, browserName }) => {
       // The arabixiv discover page is too big for Firefox without a query.
       const query = browserName === 'firefox' && provider.id === 'arabixiv' ? '?q=Analysis' : '';
       const discoverPage = new BrandedPreprintsDiscoverPage(page, provider, query);
@@ -879,8 +906,7 @@ async function openEditMetadata(page: Page, detailPage: PreprintPage): Promise<P
 /** From the Metadata step, through the remaining steps to Review. */
 async function goFromMetadataToReview(editPage: PreprintEditPage): Promise<void> {
   await editPage.goToNextStep('Author Assertions');
-  await editPage.goToNextStep('Supplements (optional)');
-  await editPage.goToNextStep('Consent To Publish');
+  await editPage.goFromAssertionsToReview();
 }
 
 /** "Month D, YYYY" for an API timestamp, in the local timezone like the app shows it. */
@@ -902,7 +928,7 @@ function extractUiDate(text: string): string {
 test.describe('Preprint Overview', { tag: '@core' }, () => {
   test.beforeEach(async ({ mustBeLoggedIn }) => {
     void mustBeLoggedIn;
-    test.setTimeout(LONG_FLOW_TIMEOUT_MS);
+    test.setTimeout(settings.LONG_FLOW_TIMEOUT_MS);
   });
 
   // Port of this class's own `preprint_detail_page`: a preprint on the OSF provider.

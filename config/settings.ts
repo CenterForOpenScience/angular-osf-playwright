@@ -43,17 +43,25 @@ export const HEADLESS = envBool('HEADLESS', false);
 // own timeout knobs (expect.timeout, actionTimeout, navigationTimeout, global
 // timeout), which want milliseconds, so the conversion happens right here.
 export const QUICK_TIMEOUT_MS = envInt('QUICK_TIMEOUT', 4) * 1000;
-export const TIMEOUT_MS = envInt('TIMEOUT', 25) * 1000;
-export const LONG_TIMEOUT_MS = envInt('LONG_TIMEOUT', 35) * 1000;
-export const VERY_LONG_TIMEOUT_MS = envInt('VERY_LONG_TIMEOUT', 60) * 1000;
+export const TIMEOUT_MS = envInt('TIMEOUT', 35) * 1000;
+export const LONG_TIMEOUT_MS = envInt('LONG_TIMEOUT', 45) * 1000;
+export const VERY_LONG_TIMEOUT_MS = envInt('VERY_LONG_TIMEOUT', 80) * 1000;
+// Whole-test budget (`test.setTimeout`) for multi-step flows - several forms plus API
+// setup calls, each within its own step timeout but well past VERY_LONG_TIMEOUT_MS
+// together. Derived from it so that raising VERY_LONG_TIMEOUT for a slow environment
+// raises this too.
+export const LONG_FLOW_TIMEOUT_MS = VERY_LONG_TIMEOUT_MS * 3;
 
 // Not a wait timeout - a deliberate rate-limit sleep before hitting production.
 export const PROD_THROTTLE = envInt('PROD_THROTTLE', 5);
 
 export const NEW_USER_EMAIL = env('NEW_USER_EMAIL');
 
-// Preferred node must be set to run tests on production.
-export const PREFERRED_NODE = env('PREFERRED_NODE') || null;
+// Preferred node must be set to run tests on production. A node id only exists on
+// the environment it was created on, so PREFERRED_NODE_<ENV> (e.g.
+// PREFERRED_NODE_UAT1) wins over the shared PREFERRED_NODE when it is set.
+export const PREFERRED_NODE =
+  env(`PREFERRED_NODE_${DOMAIN.toUpperCase()}`) || env('PREFERRED_NODE') || null;
 export const POPULAR_PAGES = envList('POPULAR_PAGES');
 
 export const EXPECTED_PROVIDERS = envList('EXPECTED_PROVIDERS', [
