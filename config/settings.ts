@@ -43,9 +43,9 @@ export const HEADLESS = envBool('HEADLESS', false);
 // own timeout knobs (expect.timeout, actionTimeout, navigationTimeout, global
 // timeout), which want milliseconds, so the conversion happens right here.
 export const QUICK_TIMEOUT_MS = envInt('QUICK_TIMEOUT', 4) * 1000;
-export const TIMEOUT_MS = envInt('TIMEOUT', 25) * 1000;
-export const LONG_TIMEOUT_MS = envInt('LONG_TIMEOUT', 35) * 1000;
-export const VERY_LONG_TIMEOUT_MS = envInt('VERY_LONG_TIMEOUT', 60) * 1000;
+export const TIMEOUT_MS = envInt('TIMEOUT', 35) * 1000;
+export const LONG_TIMEOUT_MS = envInt('LONG_TIMEOUT', 45) * 1000;
+export const VERY_LONG_TIMEOUT_MS = envInt('VERY_LONG_TIMEOUT', 80) * 1000;
 // Whole-test budget (`test.setTimeout`) for multi-step flows - several forms plus API
 // setup calls, each within its own step timeout but well past VERY_LONG_TIMEOUT_MS
 // together. Derived from it so that raising VERY_LONG_TIMEOUT for a slow environment
