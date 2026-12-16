@@ -93,7 +93,7 @@ npx playwright test --project=accessibility -g "dashboard"
 
 The scans run in their own Playwright project, `accessibility` (Chromium). The
 `chromium`/`firefox`/`edge`/`webkit` projects ignore `accessibility.spec.ts`, so the
-weekly and nightly regression workflows (which run `--project=<browser>`) don't
+daily and nightly regression workflows (which run `--project=<browser>`) don't
 include them yet. A plain `npx playwright test` with no `--project` runs every
 project, including this one.
 

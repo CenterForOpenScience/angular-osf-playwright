@@ -1,4 +1,4 @@
-import { test as base, expect, Page } from '@playwright/test';
+import { test as base, expect, Page, Response } from '@playwright/test';
 import { faker, Faker } from '@faker-js/faker';
 
 import * as settings from '../../config/settings';
@@ -35,6 +35,7 @@ type Fixtures = {
   hideFooterSlideIn: void;
   hideMetadataFeaturePopover: void;
   defaultLogout: void;
+  recordServerErrors: void;
   mustBeLoggedIn: void;
   userLoggedIn: boolean;
   logInIfNotAlready: void;
@@ -156,6 +157,37 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     async ({ page }, use) => {
       await use();
       await logout(page).catch(() => undefined);
+    },
+    { auto: true },
+  ],
+
+  /**
+   * Attaches the 5xx responses the browser got from OSF hosts to a failed test, so that
+   * scripts/write-email-summary.js can count failures that came with server errors - the
+   * failure itself is usually just a locator timeout that doesn't mention the 500.
+   * Depends on `defaultLogout` so this tears down first, leaving the logout's own
+   * requests out.
+   */
+  recordServerErrors: [
+    async ({ context, defaultLogout }, use, testInfo) => {
+      const serverErrors: string[] = [];
+      const onResponse = (response: Response) => {
+        if (response.status() < 500) return;
+        const { hostname, origin, pathname } = new URL(response.url());
+        // No query string: it can hold tokens, and the report is emailed.
+        if (/(^|\.)osf\.io$/.test(hostname)) {
+          serverErrors.push(`${response.status()} ${response.request().method()} ${origin}${pathname}`);
+        }
+      };
+      context.on('response', onResponse);
+      await use();
+      context.off('response', onResponse);
+      if (serverErrors.length && testInfo.status !== testInfo.expectedStatus) {
+        await testInfo.attach('server-errors', {
+          body: JSON.stringify([...new Set(serverErrors)], null, 2),
+          contentType: 'application/json',
+        });
+      }
     },
     { auto: true },
   ],

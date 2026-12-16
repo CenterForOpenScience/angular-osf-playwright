@@ -1,17 +1,17 @@
-name: New Weekly Regression Tests
+name: New Daily Regression Tests
 
 on:
-  # Runs on UAT1 every Wednesday at 2:00 AM US Eastern time. GitHub's cron is UTC-only,
+  # Runs on UAT1 every day at 2:00 AM US Eastern time. GitHub's cron is UTC-only,
   # so both possible UTC times are scheduled and set_variables' DST guard lets only the
   # one matching the current New York offset through:
   #   - 2am EDT (UTC-4, mid-March to early November) = 06:00 UTC
   #   - 2am EST (UTC-5, early November to mid-March) = 07:00 UTC
-  # The other trigger finishes in seconds with every test job skipped. DST switches
-  # happen on Sundays, so a delayed Wednesday trigger can't land on the wrong side of
-  # one. Schedules only run from the default branch, and GitHub may start them late.
+  # The other trigger finishes in seconds with every test job skipped. On the days the
+  # clocks change, the guard goes by the offset in effect after the change, so exactly
+  # one trigger still runs. Schedules only run from the default branch, and GitHub may start them late.
   schedule:
-    - cron: '0 6 * * 3'
-    - cron: '0 7 * * 3'
+    - cron: '0 6 * * *'
+    - cron: '0 7 * * *'
 
   # Allows you to run this workflow manually from the Actions tab and change the
   # testing environment, OSF service, and browser.
@@ -154,16 +154,18 @@ jobs:
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # -0400 while New York is on EDT, -0500 while on EST.
-          offset=$(TZ=America/New_York date +%z)
+          # -0400 while New York is on EDT, -0500 while on EST. Taken at noon UTC rather than
+          # now: on the spring DST change the offset flips between the 06:00 and 07:00
+          # triggers, and checking the current one would skip both.
+          offset=$(TZ=America/New_York date -d "$(date -u +%F) 12:00 UTC" +%z)
           case "$offset|$TRIGGER_CRON" in
-            "-0400|0 6 * * 3" | "-0500|0 7 * * 3") should_run=true ;;
+            "-0400|0 6 * * *" | "-0500|0 7 * * *") should_run=true ;;
             *) should_run=false ;;
           esac
           echo "should_run=$should_run" >> "$GITHUB_OUTPUT"
           echo "New York UTC offset: $offset, trigger: '$TRIGGER_CRON', should_run: $should_run"
           if [ "$should_run" = "false" ]; then
-            echo "Skipped: the '$TRIGGER_CRON' (UTC) trigger isn't 2am in New York at UTC offset $offset; the other weekly trigger runs the tests." >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipped: the '$TRIGGER_CRON' (UTC) trigger isn't 2am in New York at UTC offset $offset; the other daily trigger runs the tests." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   # This job sets the browser(s) that will be used in the regression_test job below.
@@ -308,7 +310,7 @@ jobs:
           webhook-type: incoming-webhook
           payload: |
             {
-              "text": ":x: *Weekly Regression Tests FAILED* on `${{ matrix.browser }}` (shard ${{ matrix.shard }}/2)",
+              "text": ":x: *Daily Regression Tests FAILED* on `${{ matrix.browser }}` (shard ${{ matrix.shard }}/2)",
               "attachments": [
                 {
                   "color": "danger",
@@ -392,7 +394,7 @@ jobs:
       - name: Write results summary
         if: always()
         env:
-          TITLE: Weekly regression test results (all browsers and shards)
+          TITLE: Daily regression test results (all browsers and shards)
           BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ',') }}
           EXPECTED_SHARDS: ${{ steps.check.outputs.expected }}
           FOUND_SHARDS: ${{ steps.check.outputs.found }}
@@ -404,7 +406,7 @@ jobs:
       - name: Show merged totals at the top of the run summary
         if: always()
         env:
-          TITLE: Weekly regression results (all browsers and shards)
+          TITLE: Daily regression results (all browsers and shards)
           BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ',') }}
           EXPECTED_SHARDS: ${{ steps.check.outputs.expected }}
           FOUND_SHARDS: ${{ steps.check.outputs.found }}
@@ -450,6 +452,7 @@ jobs:
       - name: Build email
         id: email
         env:
+          SUITE_NAME: Daily Regression
           TEST_ENV: ${{ needs.set_variables.outputs.test_env }}
           SERVICE: ${{ needs.set_variables.outputs.service }}
           BROWSERS: ${{ join(fromJson(needs.set_matrix.outputs.matrix || '[]'), ', ') }}

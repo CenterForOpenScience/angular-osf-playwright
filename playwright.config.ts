@@ -23,7 +23,7 @@ export default defineConfig({
   // which turns that into results and failed-test tables in the job's Summary page - both
   // let you see what failed and why without downloading the (often huge) html report/trace
   // artifacts.
-  // 'blob' is only added when BLOB_REPORT_NAME is set (the sharded weekly regression
+  // 'blob' is only added when BLOB_REPORT_NAME is set (the sharded daily regression
   // workflow sets it per shard); its merge_reports job combines the shards' blob files
   // into one HTML report. The name keeps blob files from different browsers/shards
   // from overwriting each other when they're downloaded into one folder.
