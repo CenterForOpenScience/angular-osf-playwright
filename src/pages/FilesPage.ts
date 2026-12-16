@@ -1,5 +1,6 @@
 import { Page, Locator, TestInfo } from '@playwright/test';
 import { GuidBasePage } from './GuidBasePage';
+import { waitForApiIdle } from './PreprintPage';
 import * as settings from '../../config/settings';
 
 
@@ -59,6 +60,11 @@ export class FilesPage extends GuidBasePage {
 
   get identity(): Locator {
     return this.page.locator('[data-test-file-search]');
+  }
+
+  /** Waits for every page of the file list to load (needs trackApiTraffic on the page). */
+  async waitUntilLoaded(): Promise<void> {
+    await waitForApiIdle(this.page);
   }
 
   async reload() {

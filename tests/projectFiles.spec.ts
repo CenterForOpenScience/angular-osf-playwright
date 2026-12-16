@@ -2,6 +2,7 @@ import { test as base, expect } from '../src/fixtures';
 import { Page, Locator, Download } from '@playwright/test';
 import { FilesPage } from '../src/pages/FilesPage';
 import { LandingPage } from '../src/pages/LandingPage';
+import { trackApiTraffic, waitForApiIdle } from '../src/pages/PreprintPage';
 import * as osfApi from '../src/api/osfApi';
 import * as settings from '../config/settings';
 import { present, clickExpectingDownload } from '../src/utils';
@@ -23,13 +24,18 @@ const test = base.extend<{
       settings.OSF_HOME,
       'osfstorage' // or whatever default/appropriate addon provider
     );
+    trackApiTraffic(page); // for waitForApiIdle below
     await filesPage.gotoGuid();
     await use(filesPage);
   },
 
 });
 
+// Both searches wait for the list to finish loading first. It loads page by page, and
+// searching mid-load makes the app request the next page of the *filtered* list, which
+// doesn't exist: the API answers 404 and the app shows "Page Not Found".
 async function findFileBySearch(filesPage: FilesPage, targetFileName: string) {
+  await filesPage.waitUntilLoaded();
   // Search for target file
   await filesPage.searchInput.clear();
   await filesPage.searchInput.fill(targetFileName);
@@ -38,6 +44,7 @@ async function findFileBySearch(filesPage: FilesPage, targetFileName: string) {
 }
 
 async function findFolderBySearch(filesPage: FilesPage, targetFolderName: string) {
+  await filesPage.waitUntilLoaded();
   // Search for target file
   await filesPage.searchInput.clear();
   await filesPage.searchInput.fill(targetFolderName);
@@ -50,17 +57,10 @@ const DOWNLOAD_DIR = path.join(process.cwd(), 'test-downloads');
 export async function verifyFileDownload(
   page: Page,
   locator: Locator,
-  expectedFileName: string,
+  expectedFileName: string | RegExp,
   timeout = settings.TIMEOUT_MS,
 ): Promise<string> {
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
-  const destination = path.join(DOWNLOAD_DIR, expectedFileName);
-
-  // Remove any stale file so a leftover can't produce a false pass
-  if (fs.existsSync(destination)) {
-    fs.unlinkSync(destination);
-  }
-
   const context = page.context();
   let onPage: (newPage: Page) => void = () => undefined;
   const startTime = Date.now();
@@ -91,8 +91,17 @@ export async function verifyFileDownload(
   // that a filename+timestamp check alone would miss
   const failure = await download.failure();
   expect(failure, `Download failed: ${failure}`).toBeNull();
-  expect(download.suggestedFilename()).toBe(expectedFileName);
+  if (typeof expectedFileName === 'string') {
+    expect(download.suggestedFilename()).toBe(expectedFileName);
+  } else {
+    expect(download.suggestedFilename()).toMatch(expectedFileName);
+  }
 
+  // Remove any stale file so a leftover can't produce a false pass
+  const destination = path.join(DOWNLOAD_DIR, download.suggestedFilename());
+  if (fs.existsSync(destination)) {
+    fs.unlinkSync(destination);
+  }
   await download.saveAs(destination);
 
   // Layer 2: the file on disk, in the real download folder, as requested
@@ -147,10 +156,14 @@ async function readRows(page: Page): Promise<Row[]> {
   );
 }
 
-/** Case-insensitive name comparison, same as Python's sorted(key=str.lower). */
+/**
+ * Compares names the way the API sorts them: ignoring case, spaces and punctuation (its
+ * database's collation), e.g. "Attachments" < "A WB TEST" and "test_1" < "Test addon".
+ */
 function compareNames(a: string, b: string): number {
-  const x = a.toLowerCase();
-  const y = b.toLowerCase();
+  const sortKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const x = sortKey(a);
+  const y = sortKey(b);
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
@@ -187,6 +200,7 @@ function findSortProblem(rows: Row[], sort: SortOption): string | null {
 /** Picks a sort option and retries until all `rowCount` rows are shown in that order. */
 async function sortAndVerify(page: Page, filesPage: { selectSortFromList(o: string): Promise<void> }, sort: SortOption, rowCount: number) {
   await filesPage.selectSortFromList(sort.label);
+  await waitForApiIdle(page); // the list reloads page by page
 
   // The rows on the page must be in this option's order
   await expect
@@ -209,6 +223,9 @@ async function sortAndVerify(page: Page, filesPage: { selectSortFromList(o: stri
 
 // Parameterized test for addons storage providers
 const UNSUPPORTED_PROVIDERS = ['bitbucket', 'dataverse', 'figshare', 'gitlab', 'onedrive'];
+// Skipped when declared rather than inside the test: an in-test skip only runs after the
+// fixtures, so every skipped test would log in first (and fail if the login did).
+const testFor = (provider: string) => (UNSUPPORTED_PROVIDERS.includes(provider) ? test.skip : test);
 const providers = ['osfstorage', 's3', 'box', 'bitbucket', 'dataverse', 'dropbox', 'figshare', 'github', 'gitlab', 'googledrive', 'onedrive', 'owncloud'];
 //const providers = ['osfstorage', 'box'];
 
@@ -218,8 +235,7 @@ test.describe('Project Files Page', { tag: '@core' }, () => {
   });
 
   for (const provider of providers) {
-    test(`download a single file from ${provider}`, async ({ page, filesPage }, testInfo) => {
-      test.skip(UNSUPPORTED_PROVIDERS.includes(provider), 'Functionality not supported');
+    testFor(provider)(`download a single file from ${provider}`, async ({ page, filesPage }, testInfo) => {
       // Substitute with your actual project ID or fixture login
       const currentBrowser = page.context().browser()?.browserType().name();
       const currentBrowserName: string = currentBrowser === 'chromium' ? 'chrome' : (currentBrowser ?? 'unknown');
@@ -254,8 +270,7 @@ test.describe('Project Files Page', { tag: '@core' }, () => {
   }
 
   for (const provider of providers) {
-    test(`download a folder from ${provider}`, async ({ page, filesPage, defaultAddonsProject }, testInfo) => {
-      test.skip(UNSUPPORTED_PROVIDERS.includes(provider), 'Functionality not supported');
+    testFor(provider)(`download a folder from ${provider}`, async ({ page, filesPage, defaultAddonsProject }, testInfo) => {
       const nodeId = defaultAddonsProject.id;
       // Substitute with your actual project ID or fixture login
       const currentBrowser = page.context().browser()?.browserType().name();
@@ -297,8 +312,7 @@ test.describe('Project Files Page', { tag: '@core' }, () => {
 })
 
 for (const provider of providers) {
-  test(`download as a zip from ${provider}`, async ({ page, filesPage, defaultAddonsProject }, testInfo) => {
-    test.skip(UNSUPPORTED_PROVIDERS.includes(provider), 'Functionality not supported');
+  testFor(provider)(`download as a zip from ${provider}`, async ({ page, filesPage, defaultAddonsProject }, testInfo) => {
     const nodeId = defaultAddonsProject.id;
     const currentBrowser = page.context().browser()?.browserType().name();
     const currentBrowserName: string = currentBrowser === 'chromium' ? 'chrome' : (currentBrowser ?? 'unknown');
@@ -334,29 +348,20 @@ for (const provider of providers) {
 }
 
 for (const provider of providers) {
-  test(`top level download as zip from ${provider}`, async ({ page, filesPage, defaultAddonsProject }, testInfo) => {
-    test.skip(UNSUPPORTED_PROVIDERS.includes(provider), 'Functionality not supported');
+  testFor(provider)(`top level download as zip from ${provider}`, async ({ page, filesPage, defaultAddonsProject }, testInfo) => {
     // Substitute with your actual project ID or fixture login
     const node_id = defaultAddonsProject.id;
     const currentBrowser = page.context().browser()?.browserType().name();
     const currentBrowserName: string = currentBrowser === 'chromium' ? 'chrome' : (currentBrowser ?? 'unknown');
-    const folderName = provider + '-archive.zip'
 
     if (provider !== 'osfstorage') {
       await filesPage.selectFromAddonList(provider, testInfo);
       await expect(page.locator('div.files-table-row').first()).toBeVisible({ timeout: settings.TIMEOUT_MS });
     }
 
-    const downloadPromise = page.waitForEvent('download'); // arm BEFORE the triggering click
-    await filesPage.clickOnButton('Download As Zip');
-    const download = await downloadPromise;
-
-    // Save it explicitly to a known path (or just verify via the Download object's own API)
-    const downloadFolderName = node_id + '-' + folderName
-    const downloadPath = path.join(os.homedir(), 'Downloads', folderName);
-    await download.saveAs(downloadPath);
-
-    await verifyFileDownload(page, page.getByRole('button', { name: 'Download As Zip' }), downloadFolderName)
+    // When the add-on is connected to a subfolder (S3's is), its name is part of the zip's
+    const zipName = new RegExp(`^${node_id}-${provider}(-.+)?-archive\\.zip$`);
+    await verifyFileDownload(page, page.getByRole('button', { name: 'Download As Zip' }), zipName)
 
   });
 }
@@ -364,8 +369,7 @@ for (const provider of providers) {
 test.describe('Files Page Sort', () => {
   for (const provider of providers) {
     for (const { title, sort, opposite } of SORT_CASES) {
-      test(`${title} - ${provider}`, async ({ page, filesPage }, testInfo) => {
-        test.skip(UNSUPPORTED_PROVIDERS.includes(provider), 'Functionality not supported');
+      testFor(provider)(`${title} - ${provider}`, async ({ page, filesPage }, testInfo) => {
 
         if (provider !== 'osfstorage') {
           await filesPage.selectFromAddonList(provider, testInfo);
@@ -377,6 +381,7 @@ test.describe('Files Page Sort', () => {
 
         // Replaces wait_until_page_ready: wait for the list, then count what is there
         //await expect(page.locator(ROWS).first()).toBeVisible();
+        await waitForApiIdle(page); // more pages of rows load after the first ones show
         const rows = await readRows(page);
         expect(rows.every((r) => r.name !== ''), 'a row has no name - check the name locator').toBe(true);
         const comparable = sort.column === 'name' ? rows : rows.filter((r) => r.dateText !== '');
