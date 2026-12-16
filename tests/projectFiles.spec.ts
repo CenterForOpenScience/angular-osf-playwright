@@ -352,7 +352,7 @@ for (const provider of providers) {
     const download = await downloadPromise;
 
     // Save it explicitly to a known path (or just verify via the Download object's own API)
-    const downloadFolderName = node_id + '-' + folderName + '.zip'
+    const downloadFolderName = node_id + '-' + folderName
     const downloadPath = path.join(os.homedir(), 'Downloads', folderName);
     await download.saveAs(downloadPath);
 
