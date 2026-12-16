@@ -75,6 +75,21 @@ function getSessionCookieName(): string {
   return `osf_${match ? match[1] : settings.DOMAIN}`;
 }
 
+/**
+ * Returns USER_ONE's existing project with this exact title. The title wins over
+ * PREFERRED_NODE, which is one project id for every test: it may not exist on this
+ * environment, or may lack the add-ons, files or storage region the test needs. It is
+ * only used when there's no such project, and always on production.
+ */
+async function getDedicatedProject(session: OsfSession, title: string): Promise<osfApi.OsfProject> {
+  if (!settings.PRODUCTION) {
+    const nodeId = await osfApi.getNodeIdByTitle(session, title);
+    if (nodeId) return osfApi.getNode(session, nodeId);
+  }
+  if (settings.PREFERRED_NODE) return osfApi.getNode(session);
+  throw new Error(`Could not find node with title "${title}" on ${settings.DOMAIN}`);
+}
+
 export const test = base.extend<Fixtures, WorkerFixtures>({
   // Adds RL_BYPASS_HEADERS to the browser's requests to OSF hosts. A route rather than
   // `extraHTTPHeaders`: those go to every origin (leaking the token to third parties)
@@ -445,96 +460,21 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     await project.delete();
   },
 
+  // Existing projects set up for these tests on each environment - never deleted.
   defaultAddonsProject: async ({ session }, use) => {
-    /**
-     * Creates a new project through the api and returns it. Deletes the project at the end
-     * of the test run. If PREFERRED_NODE is set, returns the APIDetail of preferred node.
-     */
-    let node: osfApi.OsfProject;
-
-    if (settings.PREFERRED_NODE) {
-      node = await osfApi.getNode(session);
-    } else {
-      const nodeId = await osfApi.getNodeIdByTitle(session, settings.ADDONS_TEST_PROJECT_TITLE);
-      if (!nodeId) {
-        throw new Error('Could not find node with title "OSF Test Project for Addons"');
-      }
-      node = await osfApi.getNode(session, nodeId);
-    }
-
-    await use(node);
-    // teardown — the Python docstring says "Deletes the project at the end of the test run,"
-    // but the code shown doesn't actually perform a delete. Add it here if that's expected:
-    // await osfApi.deleteNode(session, node.id);
+    await use(await getDedicatedProject(session, settings.ADDONS_TEST_PROJECT_TITLE));
   },
 
   defaultProjectWithFile: async ({ session }, use) => {
-    /**
-     * Creates a new project through the api and returns it. Deletes the project at the end
-     * of the test run. If PREFERRED_NODE is set, returns the APIDetail of preferred node.
-     */
-    let node: osfApi.OsfProject;
-
-    if (settings.PREFERRED_NODE) {
-      node = await osfApi.getNode(session);
-    } else {
-      const nodeId = await osfApi.getNodeIdByTitle(session, 'Default OSF Test Project');
-      if (!nodeId) {
-        throw new Error('Could not find node with title "Default OSF Test Project"');
-      }
-      node = await osfApi.getNode(session, nodeId);
-    }
-
-    await use(node);
-    // teardown — the Python docstring says "Deletes the project at the end of the test run,"
-    // but the code shown doesn't actually perform a delete. Add it here if that's expected:
-    // await osfApi.deleteNode(session, node.id);
+    await use(await getDedicatedProject(session, 'Default OSF Test Project'));
   },
 
   defaultProjectWithFileGermany: async ({ session }, use) => {
-    /**
-     * Creates a new project through the api and returns it. Deletes the project at the end
-     * of the test run. If PREFERRED_NODE is set, returns the APIDetail of preferred node.
-     */
-    let node: osfApi.OsfProject;
-
-    if (settings.PREFERRED_NODE) {
-      node = await osfApi.getNode(session);
-    } else {
-      const nodeId = await osfApi.getNodeIdByTitle(session, 'Default OSF Test Project - Germany');
-      if (!nodeId) {
-        throw new Error('Could not find node with title "Default OSF Test Project - Germany"');
-      }
-      node = await osfApi.getNode(session, nodeId);
-    }
-
-    await use(node);
-    // teardown — the Python docstring says "Deletes the project at the end of the test run,"
-    // but the code shown doesn't actually perform a delete. Add it here if that's expected:
-    // await osfApi.deleteNode(session, node.id);
+    await use(await getDedicatedProject(session, 'Default OSF Test Project - Germany'));
   },
 
   defaultProjectWithFileCanada: async ({ session }, use) => {
-    /**
-     * Creates a new project through the api and returns it. Deletes the project at the end
-     * of the test run. If PREFERRED_NODE is set, returns the APIDetail of preferred node.
-     */
-    let node: osfApi.OsfProject;
-
-    if (settings.PREFERRED_NODE) {
-      node = await osfApi.getNode(session);
-    } else {
-      const nodeId = await osfApi.getNodeIdByTitle(session, 'Default OSF Test Project - Canada');
-      if (!nodeId) {
-        throw new Error('Could not find node with title "Default OSF Test Project - Canada"');
-      }
-      node = await osfApi.getNode(session, nodeId);
-    }
-
-    await use(node);
-    // teardown — the Python docstring says "Deletes the project at the end of the test run,"
-    // but the code shown doesn't actually perform a delete. Add it here if that's expected:
-    // await osfApi.deleteNode(session, node.id);
+    await use(await getDedicatedProject(session, 'Default OSF Test Project - Canada'));
   },
 
 });
