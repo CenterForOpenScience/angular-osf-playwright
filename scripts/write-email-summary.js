@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Builds the HTML body of a test results email (weekly regression, prod smoke) from the merged
+// Builds the HTML body of a test results email (daily regression, prod smoke) from the merged
 // Playwright JSON report (see merge.config.ts), and writes the email subject to
 // $GITHUB_OUTPUT as `subject` when that variable is set.
 //
 
 // Usage: node scripts/write-email-summary.js <merged-results.json> > body.html
-// Env: SUITE_NAME (email title, default "Weekly Regression"), TEST_ENV, SERVICE, BROWSERS,
+// Env: SUITE_NAME (email title, default "Daily Regression"), TEST_ENV, SERVICE, BROWSERS,
 // RUN_URL, REGRESSION_RESULT (the test job's result), EXPECTED_SHARDS / FOUND_SHARDS
 // (optional, from merge_reports).
 const fs = require('fs');
@@ -36,6 +36,29 @@ function formatDuration(ms) {
   return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
+// The 5xx server errors behind one failed attempt: the responses the browser got (attached by
+// the `recordServerErrors` fixture in src/fixtures/index.ts), or else a 5xx reported by the
+// error message itself, which is how failed direct API calls (src/api) surface.
+function serverErrors(result) {
+  const attachment = (result?.attachments || []).find((a) => a.name === 'server-errors');
+  if (attachment) {
+    try {
+      const json = attachment.body
+        ? Buffer.from(attachment.body, 'base64').toString('utf-8')
+        : fs.readFileSync(attachment.path, 'utf-8');
+      return JSON.parse(json);
+    } catch (err) {
+      console.error(`Could not read a server-errors attachment: ${err.message}`);
+      return ['5xx (details unavailable)'];
+    }
+  }
+  for (const error of [result?.error, ...(result?.errors || [])]) {
+    const match = stripAnsi(error?.message).match(/\b(?:(?:status|HTTP)(?: code)?:?|Error:) (5\d\d)\b/i);
+    if (match) return [`${match[1]} (API call, see error)`];
+  }
+  return [];
+}
+
 function collectFailures(suite, titlePath, rows) {
   for (const spec of suite.specs || []) {
     for (const test of spec.tests || []) {
@@ -51,6 +74,7 @@ function collectFailures(suite, titlePath, rows) {
         title: [...titlePath, spec.title].join(' › '),
         location: `${spec.file}:${spec.line}`,
         error: firstLine(error),
+        serverErrors: serverErrors(failedResult),
       });
     }
   }
@@ -80,6 +104,9 @@ const skipped = stats.skipped || 0;
 
 const failures = [];
 for (const suite of report?.suites || []) collectFailures(suite, [], failures);
+const failedWithServerError = failures.filter(
+  (f) => f.status === 'unexpected' && f.serverErrors.length,
+).length;
 failures.sort((a, b) => (a.status === b.status ? 0 : a.status === 'unexpected' ? -1 : 1));
 
 const expectedShards = Number(env('EXPECTED_SHARDS', '0'));
@@ -93,7 +120,7 @@ else if (failed > 0 || jobResult === 'failure') verdict = 'FAILED';
 else if (incomplete || jobResult === 'cancelled') verdict = 'INCOMPLETE';
 else verdict = 'PASSED';
 
-const suiteName = env('SUITE_NAME', 'Weekly Regression');
+const suiteName = env('SUITE_NAME', 'Daily Regression');
 const testEnv = env('TEST_ENV', 'unknown');
 const today = new Date().toLocaleDateString('en-US', {
   timeZone: 'America/New_York',
@@ -129,6 +156,7 @@ if (report) {
   info.push(
     ['Passed', passed],
     ['Failed', failed],
+    ['Failed due to 5xx server errors', failedWithServerError],
     ['Flaky (passed on retry)', flaky],
     ['Skipped', skipped],
     ['Duration (wall clock, all runs)', formatDuration(stats.duration)],
@@ -152,14 +180,16 @@ if (failures.length) {
   out.push(`<h3 style="margin:16px 0 8px">Failed and flaky tests (${failures.length})</h3>`);
   out.push('<table style="border-collapse:collapse;font-size:13px">');
   out.push(
-    `<tr><th ${cell}>Status</th><th ${cell}>Browser</th><th ${cell}>Test</th><th ${cell}>Location</th><th ${cell}>Error</th></tr>`,
+    `<tr><th ${cell}>Status</th><th ${cell}>Browser</th><th ${cell}>Test</th><th ${cell}>Location</th><th ${cell}>5xx server errors</th><th ${cell}>Error</th></tr>`,
   );
   for (const row of failures) {
     const status = row.status === 'unexpected' ? '❌ failed' : '⚠️ flaky';
     out.push(
       `<tr><td ${cell}>${status}</td><td ${cell}>${escapeHtml(row.project)}</td><td ${cell}>${escapeHtml(
         row.title,
-      )}</td><td ${cell}>${escapeHtml(row.location)}</td><td ${cell}>${escapeHtml(row.error)}</td></tr>`,
+      )}</td><td ${cell}>${escapeHtml(row.location)}</td><td ${cell}>${
+        row.serverErrors.map(escapeHtml).join('<br>') || '-'
+      }</td><td ${cell}>${escapeHtml(row.error)}</td></tr>`,
     );
   }
   out.push('</table>');

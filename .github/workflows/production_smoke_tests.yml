@@ -30,7 +30,7 @@ on:
 env:
   HEADLESS: 'true'
   TEST_ENV: prod
-  # Comma-separated recipients of the results email. Same list as the weekly regression
+  # Comma-separated recipients of the results email. Same list as the daily regression
   # workflow (new_weekly_regression_tests.yml) - keep the two in sync.
   REPORT_RECIPIENTS: otsegelnyk@exoft.net, osmand@cos.io, bgeiger@cos.io, matt@cos.io, ykopka@exoft.net
   SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
@@ -328,7 +328,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Emails the results after every scheduled run (and manual runs with send_email
-  # checked), whatever the outcome. Uses the same SMTP secrets as the weekly regression
+  # checked), whatever the outcome. Uses the same SMTP secrets as the daily regression
   # workflow: SMTP_SERVER, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, optional SMTP_FROM.
   email_results:
     name: Email Test Results
