@@ -1,4 +1,4 @@
-import { Page, Response } from '@playwright/test';
+import { Page } from '@playwright/test';
 
 import * as settings from '../config/settings';
 import * as osfApi from '../src/api/osfApi';
@@ -206,32 +206,34 @@ test.describe('Registrations Versioning', () => {
   async function openVersioningRegistration(page: Page): Promise<{ guid: string; overview: RegistrationPage }> {
     const guid = await osfApi.getRegistrationByTitle(VERSIONING_REGISTRATION_TITLE);
     if (!guid) throw new Error(`Registration '${VERSIONING_REGISTRATION_TITLE}' not found on the server.`);
+    await deleteUnfinishedUpdates(guid);
     await page.goto(`${settings.OSF_HOME}/${guid}/overview`);
     const overview = new RegistrationPage(page);
     await overview.waitForOverview(guid);
     return { guid, overview };
   }
 
-  /**
-   * Starts a new update and returns its schema response id, so a test that stops halfway
-   * can delete it (an in-progress update blocks the next "Update"). Python had unused
-   * helpers for this (`delete_registration_version_draft`).
-   */
-  async function startUpdate(page: Page, overview: RegistrationPage): Promise<string> {
+  async function startUpdate(overview: RegistrationPage): Promise<void> {
     await overview.updatesDropdown.click();
-    const [created] = await Promise.all([
-      page.waitForResponse(
-        (response: Response) =>
-          response.request().method() === 'POST' && /\/v2\/schema_responses\/$/.test(response.url())
-      ),
-      overview.updateButton.click(),
-    ]);
-    return (await created.json()).data.id;
+    await overview.updateButton.click();
   }
 
-  async function deleteUnfinishedUpdate(schemaResponseId: string): Promise<void> {
+  /**
+   * An in-progress update blocks the next "Update". Looked up on the server rather than
+   * by the id in the create response, so that it also finds one left by an earlier run
+   * and doesn't depend on reading that response while the app navigates away.
+   */
+  async function deleteUnfinishedUpdates(guid: string): Promise<void> {
     const session = await createSession(settings.REGISTRATIONS_USER, settings.REGISTRATIONS_USER_PASSWORD);
-    await osfApi.deleteRegistrationVersionDraft(session, schemaResponseId).catch((error) => {
+    try {
+      await osfApi.deleteInProgressRegistrationUpdates(session, guid);
+    } finally {
+      await session.dispose();
+    }
+  }
+
+  async function cleanUpUnfinishedUpdates(guid: string): Promise<void> {
+    await deleteUnfinishedUpdates(guid).catch((error) => {
       console.error('\n=== CLEANUP FAILED (IGNORED) ===');
       console.error(`Error: ${error}`);
     });
@@ -239,9 +241,8 @@ test.describe('Registrations Versioning', () => {
 
   test('versioning workflow', async ({ page, fake }) => {
     const { guid, overview } = await openVersioningRegistration(page);
-    const schemaResponseId = await startUpdate(page, overview);
-    let finished = false;
     try {
+      await startUpdate(overview);
       const justificationPage = await RegistrationJustificationPage.expectOn(page);
       const justification =
         'This justification is provided by selenium test automation. \n' + fake.lorem.sentence(20);
@@ -254,12 +255,11 @@ test.describe('Registrations Versioning', () => {
       await expect(reviewPage.summaryReview).toContainText(summary);
       await reviewPage.submitChangesButton.click();
       await reviewPage.acceptChangesButton.click();
-      finished = true;
 
       await overview.waitForOverview(guid);
       await expect(overview.narrativeSummary).toContainText(summary);
     } finally {
-      if (!finished) await deleteUnfinishedUpdate(schemaResponseId);
+      await cleanUpUnfinishedUpdates(guid);
     }
   });
 
@@ -268,9 +268,8 @@ test.describe('Registrations Versioning', () => {
     await expect(overview.narrativeSummary).not.toBeEmpty();
     const originSummary = (await overview.narrativeSummary.innerText()).trim();
 
-    const schemaResponseId = await startUpdate(page, overview);
-    let finished = false;
     try {
+      await startUpdate(overview);
       const justificationPage = await RegistrationJustificationPage.expectOn(page);
       const justification = 'This justification is provided by selenium test automation.';
       const summary =
@@ -283,13 +282,12 @@ test.describe('Registrations Versioning', () => {
       const latestSummaryUpdate = (await reviewPage.summaryReview.innerText()).trim();
       await reviewPage.deleteDraftUpdateButton.click();
       await reviewPage.confirmDeleteDraftUpdate();
-      finished = true;
 
       await overview.waitForOverview(guid);
       await expect(overview.narrativeSummary).toContainText(originSummary);
       expect(originSummary).not.toEqual(latestSummaryUpdate);
     } finally {
-      if (!finished) await deleteUnfinishedUpdate(schemaResponseId);
+      await cleanUpUnfinishedUpdates(guid);
     }
   });
 });

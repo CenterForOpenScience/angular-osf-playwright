@@ -293,11 +293,19 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   },
 
   defaultProject: async ({ session }, use) => {
+    const title = 'OSF Test Project';
+    // An existing project comes first, as in getDedicatedProject: PREFERRED_NODE may not
+    // exist on this environment, and project creation is disabled on some (405).
+    const nodeId = settings.PRODUCTION ? null : await osfApi.getNodeIdByTitle(session, title);
+    if (nodeId) {
+      await use(await osfApi.getNode(session, nodeId));
+      return;
+    }
     if (settings.PREFERRED_NODE) {
       await use(await osfApi.getNode(session));
       return;
     }
-    const project = await osfApi.createProject(session, { title: 'OSF Test Project' });
+    const project = await osfApi.createProject(session, { title });
     await use(project);
     try {
       await project.delete();
