@@ -569,11 +569,14 @@ test.describe('User Account Settings', () => {
       name: 'Undo deactivation request',
       exact: true,
     });
-    if (await present(undoButtonDeactivation, 3000)) {
+    // The card renders after the rest of the page, so wait for it before checking its state.
+    await expect(settingsPage.requestDeactivationButton.or(undoButtonDeactivation)).toBeVisible();
+    if (await undoButtonDeactivation.isVisible()) {
       await undoButtonDeactivation.click();
       const undoButtonConfirm = page.getByRole('button', { name: 'Undo', exact: true });
       await undoButtonConfirm.waitFor({ state: 'visible', timeout: 3000 });
       await undoButtonConfirm.click();
+      await expect(settingsPage.requestDeactivationButton).toBeVisible();
     }
 
     await settingsPage.requestDeactivationButton.click();
@@ -948,7 +951,7 @@ test.describe('User Personal Access Tokens', () => {
       });
       expect(response.status).toBe(200);
       const body = await response.json();
-      expect(body.data.attributes.title).toBe('OSF Test Project');
+      expect(body.data.attributes.title).toBe(defaultProject.raw.attributes.title);
 
       const patPage = new PersonalAccessTokenPage(page);
       await patPage.goto();
@@ -1598,8 +1601,12 @@ async function toggleEmailPreferenceAndConfirm(
 ): Promise<void> {
   await checkbox.click();
   await settingsNotificationPage.emailPreferencesSaveButton.click();
-  await checkConfirmationMessage(page, 'Email preferences successfully updated.');
+  // Any toast, not just the success one, so a failed save reports the app's error message.
+  const toast = page.locator('.p-toast-message');
+  await expect(toast).toHaveText('Email preferences successfully updated.', { timeout: 10000 });
   await closeConfirmationMessage(page);
+  // Otherwise the next save's check can pass on this message while it is still closing.
+  await expect(toast).toHaveCount(0);
 }
 
 async function checkAddingNotification(page: Page, dropdownIndex: number): Promise<void> {

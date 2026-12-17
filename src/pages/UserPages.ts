@@ -484,8 +484,11 @@ export class AccountSettingsPage extends UserSettingsPage {
     return this.page.locator('div.qrcode > canvas');
   }
 
+  /** Scoped to its card: the Configure dialog has a Cancel button too, still in the DOM while it closes. */
   get cancel2faButton(): Locator {
-    return this.page.locator('button.p-button-info > span.p-button-label');
+    return this.page
+      .locator('osf-two-factor-auth')
+      .getByRole('button', { name: 'Cancel', exact: true });
   }
 
   get requestDeactivationButton(): Locator {

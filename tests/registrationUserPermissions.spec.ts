@@ -309,11 +309,7 @@ test.describe('Registration User Permissions', { tag: '@core' }, () => {
     });
 
     test('write user update license', async ({ registrationMetadataPage }) => {
-      const newLicense = 'CC-By Attribution 4.0 International';
-
-      await registrationMetadataPage.clickOnEdit('License');
-      await registrationMetadataPage.editLicenseModal.selectFromDropdownListbox(newLicense);
-      await registrationMetadataPage.editLicenseModal.saveButton.click();
+      const newLicense = await registrationMetadataPage.changeLicense();
 
       await expect(registrationMetadataPage.licenseInfo).toHaveText(newLicense);
     });

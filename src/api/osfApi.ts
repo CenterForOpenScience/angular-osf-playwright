@@ -1882,6 +1882,23 @@ export async function deleteRegistrationVersionDraft(
   await session.delete(`/v2/schema_responses/${schemaResponseId}/`);
 }
 
+/**
+ * Deletes the registration's unsubmitted update, if any. A registration can only have
+ * one update in progress, and while it does the overview page has no "Update" button -
+ * so one left behind by an interrupted run blocks every later run.
+ */
+export async function deleteInProgressRegistrationUpdates(
+  session: OsfSession,
+  registrationId: string
+): Promise<void> {
+  const data = await session.get(`/v2/registrations/${registrationId}/schema_responses/`);
+  for (const update of data.data as any[]) {
+    if (update.attributes.reviews_state === 'in_progress') {
+      await deleteRegistrationVersionDraft(session, update.id);
+    }
+  }
+}
+
 /** Port of `delete_project` - deletes `guid` only if it is one of the session user's nodes. */
 export async function deleteProject(session: OsfSession, guid: string): Promise<void> {
   const owner = await currentUser(session);

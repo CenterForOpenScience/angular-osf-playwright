@@ -640,7 +640,8 @@ Progress: **17 / 18** sections migrated.
 - **Sign up** (`tests/signUp.spec.ts`) ports `test_sign_up_user.py` in full: 1 test, the
   same count pytest collects (`TestRegisterPage::test_create_user`, inherited from
   `tests/generic.py`'s `CreateUserMixin`).
-  - It skips on production and on `test` (real reCAPTCHA there), as in Python.
+  - It skips on production and on `test` (real reCAPTCHA there), as in Python, and on
+    `uat1`, which has a real reCAPTCHA too.
   - The `SignUpForm` component is folded into `RegisterPage` (`src/pages/RegisterPage.ts`).
     Every field's `<label>` is `for=`-linked to its input, so the fields (including Given
     Name/Family Name, which Python found with an inline XPath in the test) use `getByLabel`.

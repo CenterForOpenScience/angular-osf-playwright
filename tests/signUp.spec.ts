@@ -21,14 +21,14 @@ const test = base.extend<{ registerPage: RegisterPage }>({
 /**
  * Port of `fake.password(length=8, special_chars=True, digits=True, upper_case=True,
  * lower_case=True)`: 8 characters with at least one of each class, as the sign-up form
- * requires.
+ * requires. No underscore: the form doesn't count it as a special character.
  */
 function generatePassword(fake: Faker): string {
   const required = [
     fake.string.alpha({ length: 1, casing: 'upper' }),
     fake.string.alpha({ length: 1, casing: 'lower' }),
     fake.string.numeric(1),
-    fake.helpers.arrayElement([...'!@#$%^&*()_+']),
+    fake.helpers.arrayElement([...'!@#$%^&*()+']),
   ];
   const rest = fake.string.alphanumeric({ length: 4 }).split('');
   return fake.helpers.shuffle([...required, ...rest]).join('');
@@ -37,7 +37,10 @@ function generatePassword(fake: Faker): string {
 test.describe('Register Page', () => {
   test('create user', async ({ registerPage, fake }) => {
     test.skip(settings.PRODUCTION, 'Test should not run on production');
-    test.skip(settings.TEST, 'There is a real recapcha on test. Robots cannot create users there.');
+    test.skip(
+      settings.TEST || settings.UAT1,
+      'There is a real reCAPTCHA on test and uat1. Robots cannot create users there.'
+    );
 
     const uniqueId = randomUUID().slice(0, 8);
     const name = fake.person.fullName();

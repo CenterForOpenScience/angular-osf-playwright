@@ -111,8 +111,11 @@ export class ConfirmDeactivationRequestModal {
 export class UndoDeactivationRequestModal {
   constructor(protected readonly page: Page) {}
 
+  /** Scoped to the dialog: the 2FA card also has a Cancel button while 2FA setup is unfinished. */
   get cancelButton(): Locator {
-    return this.page.locator('button.p-button-info > span.p-button-label');
+    return this.page
+      .getByRole('dialog', { name: 'Undo deactivation request?' })
+      .getByRole('button', { name: 'Cancel', exact: true });
   }
 
   get undoRequestButton(): Locator {

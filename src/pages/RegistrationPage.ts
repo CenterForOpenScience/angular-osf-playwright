@@ -463,6 +463,22 @@ export class RegistrationMetadataPage extends BasePage {
     return this.page.locator('[data-test-target-license-name]');
   }
 
+  /**
+   * Switches to whichever of two licenses isn't the current one and returns its name.
+   * Nothing resets the license between runs, and the dialog's Save stays disabled while
+   * the selected license is the one the registration already has.
+   */
+  async changeLicense(): Promise<string> {
+    await expect(this.licenseInfo).not.toBeEmpty();
+    const current = (await this.licenseInfo.innerText()).trim();
+    const ccBy = 'CC-By Attribution 4.0 International';
+    const newLicense = current === ccBy ? 'CC0 1.0 Universal' : ccBy;
+    await this.clickOnEdit('License');
+    await this.editLicenseModal.selectFromDropdownListbox(newLicense);
+    await this.editLicenseModal.saveButton.click();
+    return newLicense;
+  }
+
   // Tags
   get tagInput(): Locator {
     return this.section('Tags').getByLabel('Tag input');
