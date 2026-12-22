@@ -206,13 +206,13 @@ export class DraftRegistrationReviewPage extends BaseRegistrationDraftPage {
 
   /**
    * Port of `MyRegistrationsPage.assert_required_error_under_field`: the "The field is
-   * required." alert in the block headed by `field` (an `h4`). Each block is the `div`
-   * whose direct child is that heading.
+   * required." alert in the block headed by `field` (an `h3`; it was an `h4` before
+   * Dec 2026). Each block is the `div` whose direct child is that heading.
    */
   requiredError(field: string): Locator {
     return this.page
       .locator('osf-review div')
-      .filter({ has: this.page.locator(':scope > h4', { hasText: exactText(field) }) })
+      .filter({ has: this.page.locator(':scope > h3', { hasText: exactText(field) }) })
       .getByRole('alert')
       .filter({ hasText: 'The field is required.' });
   }

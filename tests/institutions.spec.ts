@@ -153,19 +153,20 @@ test.describe('Institution Admin Dashboard Page', { tag: ['@core'] }, () => {
     await dashboardPage.departmentOption('QA').click();
     await expect(dashboardPage.usersInDepartment('QA')).toHaveCount(apiQaUsers.length);
 
+    // A single read can see a count before the metrics finish loading, so poll until the
+    // displayed value matches the API's.
     await dashboardPage.tab('Summary').click();
-    const totalDisplayedProjectsCount = await dashboardPage.readCount(
-      dashboardPage.totalProjectsCount
-    );
+    await expect
+      .poll(() => dashboardPage.readCount(dashboardPage.totalProjectsCount))
+      .toBe(apiPublicProjectCount + apiPrivateProjectCount);
 
     await dashboardPage.publicVsPrivateHeader.click();
-    expect(await dashboardPage.readCount(dashboardPage.publicProjectsCount)).toBe(
-      apiPublicProjectCount
-    );
-    expect(await dashboardPage.readCount(dashboardPage.privateProjectsCount)).toBe(
-      apiPrivateProjectCount
-    );
-    expect(totalDisplayedProjectsCount).toBe(apiPublicProjectCount + apiPrivateProjectCount);
+    await expect
+      .poll(() => dashboardPage.readCount(dashboardPage.publicProjectsCount))
+      .toBe(apiPublicProjectCount);
+    await expect
+      .poll(() => dashboardPage.readCount(dashboardPage.privateProjectsCount))
+      .toBe(apiPrivateProjectCount);
   });
 });
 
