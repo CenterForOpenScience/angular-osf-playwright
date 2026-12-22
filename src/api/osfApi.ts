@@ -1817,6 +1817,8 @@ export async function createDraftRegistrationWithoutProject(
   const data = await session.post('/v2/draft_registrations/', {
     data: {
       type: 'draft_registrations',
+      // Required since the API added the acceptable-use confirmation (400 without it).
+      attributes: { acceptable_use_confirmed: true },
       relationships: {
         registration_schema: { data: { type: 'registration-schemas', id: schemaId } },
         provider: { data: { type: 'registration-providers', id: providerId } },
@@ -1859,9 +1861,10 @@ export async function createDraftRegistrationWithSummaryAndSubject(
   const data = await session.post(`/v2/nodes/${nodeId}/draft_registrations/`, {
     data: {
       type: 'draft_registrations',
-      ...(summary
-        ? { attributes: { registration_responses: { summary, uploader: [] } } }
-        : {}),
+      attributes: {
+        acceptable_use_confirmed: true,
+        ...(summary ? { registration_responses: { summary, uploader: [] } } : {}),
+      },
       relationships: {
         registration_schema: { data: { id: schemaId, type: 'registration-schemas' } },
       },
