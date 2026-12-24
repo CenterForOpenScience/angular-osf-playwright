@@ -9,7 +9,8 @@ import { expect, Locator, Page, test } from '@playwright/test';
  * Runs only in the `webmonitor` Playwright project (Firefox) - see README's "Web monitor".
  */
 
-// scripts/write-webmonitor-report.js reads the site name from the test title and spots a
+// scripts/write-webmonitor-report.js reads the site name from the test title (also used to
+// look up the site's owner) and spots a
 // blocked run by the Cloudflare message below - keep them in sync.
 type MonitoredSite = {
   name: string;
@@ -27,16 +28,16 @@ const SITES: MonitoredSite[] = [
     content: (page) => page.getByRole('heading', { name: /TOP Factor/i }),
   },
   {
-    name: 'Lifecyclejournal',
-    url: 'https://lifecyclejournal.org/',
-    title: /Lifecycle Journal/i,
-    content: (page) => page.getByRole('img', { name: 'Lifecycle Journal' }),
-  },
-  {
     name: 'Metascience',
     url: 'https://metascience.info/',
     title: /Metascience/i,
     content: (page) => page.getByRole('heading', { name: /Metascience/i }),
+  },
+  {
+    name: 'Lifecyclejournal',
+    url: 'https://lifecyclejournal.org/',
+    title: /Lifecycle Journal/i,
+    content: (page) => page.getByRole('img', { name: 'Lifecycle Journal' }),
   },
 ];
 

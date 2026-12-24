@@ -1,10 +1,11 @@
 name: Web Monitor
 
 on:
-  # Every 2 hours, at 15 minutes past (UTC). Not on the hour, when GitHub's scheduler is
-  # busiest and most likely to delay or drop runs. Only runs from the default branch.
+  # Twice a day, at 13:15 and 21:15 UTC (8:15 AM and 4:15 PM US Eastern in winter, an hour
+  # later in summer). Not on the hour, when GitHub's scheduler is busiest and most likely to
+  # delay or drop runs. Only runs from the default branch.
   schedule:
-    - cron: '15 */2 * * *'
+    - cron: '15 13,21 * * *'
   workflow_dispatch:
 
 permissions:
@@ -12,8 +13,10 @@ permissions:
 
 env:
   HEADLESS: 'true'
-  REPORT_RECIPIENTS: otsegelnyk@exoft.net
+  REPORT_RECIPIENTS: otsegelnyk@exoft.net, amanda.staller@cos.io, eileen@cos.io, lisa@cos.io, matt@cos.io, osmand@cos.io, ykopka@exoft.net
   SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+  # Incoming webhook of the Slack channel to post to (the channel is part of the webhook).
+  SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
 jobs:
   webmonitor:
@@ -48,8 +51,18 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          node scripts/write-webmonitor-report.js test-results/results.json > webmonitor-report.html
+          node scripts/write-webmonitor-report.js test-results/results.json slack-message.json > webmonitor-report.html
           cat webmonitor-report.html >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send to Slack
+        if: always() && env.SLACK_WEBHOOK_URL != ''
+        run: |
+          curl --silent --show-error --fail-with-body --retry 3 --max-time 30 \
+            -H 'Content-Type: application/json' --data @slack-message.json "$SLACK_WEBHOOK_URL"
+
+      - name: Warn when Slack isn't configured
+        if: always() && env.SLACK_WEBHOOK_URL == ''
+        run: echo "::warning::SLACK_WEBHOOK_URL secret is not set - the results were not sent to Slack."
 
       - name: Send email
         if: always() && env.SMTP_SERVER != ''

@@ -171,10 +171,13 @@ npm run test:webmonitor
 - It uses Firefox: lifecyclejournal.org is behind Cloudflare, whose bot check blocks
   headless Chromium. If a run is blocked anyway, the test fails with a message saying the
   site could not be checked, which is not the same as the site being down.
-- `.github/workflows/webmonitor.yml` runs it every 2 hours (or by hand from the Actions tab)
-  and puts one line per site (🟢 UP, 🔴 DOWN, 🟡 could not be checked) in the run's summary
-  and in an email to `REPORT_RECIPIENTS`. The lines come from
-  `scripts/write-webmonitor-report.js`.
+- `.github/workflows/webmonitor.yml` runs it twice a day, at 13:15 and 21:15 UTC (or by
+  hand from the Actions tab), and puts one line per site (🟢 UP, 🔴 DOWN, 🟡 could not be checked) in the run's summary.
+  Every run also sends the same lines to Slack and by email to `REPORT_RECIPIENTS`. In Slack
+  each line mentions the site's owner, set in `OWNERS` in `scripts/write-webmonitor-report.js`
+  (by Slack member ID - without one the name is plain text and nobody is notified).
+- Slack needs the `SLACK_WEBHOOK_URL` repo secret: an incoming webhook created for the channel
+  to post to. To change the channel, create a new webhook and update the secret.
 
 ## Project layout
 
