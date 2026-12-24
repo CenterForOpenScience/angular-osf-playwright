@@ -1,0 +1,80 @@
+name: Web Monitor
+
+on:
+  # Every 2 hours, at 15 minutes past (UTC). Not on the hour, when GitHub's scheduler is
+  # busiest and most likely to delay or drop runs. Only runs from the default branch.
+  schedule:
+    - cron: '15 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HEADLESS: 'true'
+  REPORT_RECIPIENTS: otsegelnyk@exoft.net
+  SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+
+jobs:
+  webmonitor:
+    name: Check sites
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps firefox
+
+      # One worker per site, so a slow site doesn't hold up the others.
+      - name: Check the sites
+        timeout-minutes: 25
+        run: npx playwright test --project=webmonitor --workers=3
+
+      # always(): a site being down fails the step above, and that's when the report matters.
+      - name: Write report
+        if: always()
+        id: report
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/write-webmonitor-report.js test-results/results.json > webmonitor-report.html
+          cat webmonitor-report.html >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send email
+        if: always() && env.SMTP_SERVER != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_SERVER }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          secure: ${{ secrets.SMTP_PORT == '465' }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          from: OSF Playwright Tests <${{ secrets.SMTP_FROM || secrets.SMTP_USERNAME }}>
+          to: ${{ env.REPORT_RECIPIENTS }}
+          subject: ${{ steps.report.outputs.subject || 'Web monitor - no results' }}
+          html_body: file://webmonitor-report.html
+
+      - name: Warn when email isn't configured
+        if: always() && env.SMTP_SERVER == ''
+        run: echo "::warning::SMTP_SERVER secret is not set - the web monitor email was not sent."
+
+      - name: Upload report and traces of failed checks
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webmonitor-results
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
