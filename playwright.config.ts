@@ -5,6 +5,9 @@ import * as settings from './config/settings';
 /** Runs only in the `accessibility` project below - see README's "Accessibility tests". */
 const ACCESSIBILITY_SPEC = '**/accessibility.spec.ts';
 
+/** Runs only in the `webmonitor` project below - see README's "Web monitor". */
+const WEBMONITOR_SPEC = '**/webmonitor.spec.ts';
+
 /**
  * Environment (test/test2/test3/test4/uat1/prod) is selected via the
  * TEST_ENV env var and resolved in config/settings.ts. Browser is selected via the
@@ -61,24 +64,24 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ACCESSIBILITY_SPEC,
+      testIgnore: [ACCESSIBILITY_SPEC, WEBMONITOR_SPEC],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
-      testIgnore: ACCESSIBILITY_SPEC,
+      testIgnore: [ACCESSIBILITY_SPEC, WEBMONITOR_SPEC],
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'edge',
-      testIgnore: ACCESSIBILITY_SPEC,
+      testIgnore: [ACCESSIBILITY_SPEC, WEBMONITOR_SPEC],
       use: { ...devices['Desktop Edge'], channel: 'msedge' },
     },
     {
       // Playwright's WebKit engine - the closest thing to Safari available
       // cross-platform (real Safari automation only runs on macOS).
       name: 'webkit',
-      testIgnore: ACCESSIBILITY_SPEC,
+      testIgnore: [ACCESSIBILITY_SPEC, WEBMONITOR_SPEC],
       use: { ...devices['Desktop Safari'] },
     },
     {
@@ -88,6 +91,14 @@ export default defineConfig({
       name: 'accessibility',
       testMatch: ACCESSIBILITY_SPEC,
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // Up/down checks of COS's public sites outside the OSF app. Its own project so the
+      // regression workflows leave it out. Firefox, because Cloudflare's bot check on
+      // lifecyclejournal.org blocks headless Chromium - run with `npm run test:webmonitor`.
+      name: 'webmonitor',
+      testMatch: WEBMONITOR_SPEC,
+      use: { ...devices['Desktop Firefox'] },
     },
   ],
 });

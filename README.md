@@ -153,6 +153,29 @@ They **don't** cover (automated tools find roughly 30-50% of WCAG issues):
 These still need manual testing, for example with the axe DevTools extension's guided
 tests, a keyboard and a screen reader.
 
+## Web monitor
+
+`tests/webmonitor.spec.ts` checks that COS's public sites outside the OSF app are up:
+[TOP Factor](https://topfactor.org/) (redirects to the TOP Guidelines page on cos.io),
+[Lifecycle Journal](https://lifecyclejournal.org/) and
+[Metascience](https://metascience.info/). Each site must answer 200, have the expected
+page title and show its own content. To monitor another site, add it to `SITES` in the spec.
+
+```bash
+npm run test:webmonitor
+```
+
+- It runs only in its own Playwright project, `webmonitor`, so the workflows that run
+  `--project=<browser>` don't include it. `TEST_ENV` makes no difference to it, and it
+  doesn't use the OSF fixtures, so an OSF outage can't fail it.
+- It uses Firefox: lifecyclejournal.org is behind Cloudflare, whose bot check blocks
+  headless Chromium. If a run is blocked anyway, the test fails with a message saying the
+  site could not be checked, which is not the same as the site being down.
+- `.github/workflows/webmonitor.yml` runs it every 2 hours (or by hand from the Actions tab)
+  and puts one line per site (🟢 UP, 🔴 DOWN, 🟡 could not be checked) in the run's summary
+  and in an email to `REPORT_RECIPIENTS`. The lines come from
+  `scripts/write-webmonitor-report.js`.
+
 ## Project layout
 
 ```
