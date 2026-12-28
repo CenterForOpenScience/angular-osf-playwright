@@ -13,7 +13,7 @@ permissions:
 
 env:
   HEADLESS: 'true'
-  REPORT_RECIPIENTS: otsegelnyk@exoft.net, amanda.staller@cos.io, eileen@cos.io, lisa@cos.io, matt@cos.io, osmand@cos.io, ykopka@exoft.net
+  REPORT_RECIPIENTS: otsegelnyk@exoft.net
   SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
   # Incoming webhook of the Slack channel to post to (the channel is part of the webhook).
   SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
